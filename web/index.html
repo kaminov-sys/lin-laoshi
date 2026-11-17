@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>林老师 · Chinese Immersion</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="/img/lin.ico">
+<link rel="stylesheet" href="/css/app.css">
+</head>
+<body>
+<div id="app">
+  <aside id="sidebar"></aside>
+  <main id="main">
+    <div id="lockbar" class="hidden"></div>
+    <div id="view"></div>
+  </main>
+  <aside id="teacher">
+    <div id="avatar-wrap"><div id="avatar"></div></div>
+    <div id="teacher-name"><span class="zh">林老师</span><span class="sub">Lín lǎoshī · your teacher</span></div>
+    <div id="bubble"><div id="bubble-text"></div><button id="bubble-replay" title="Hear it again">🔊</button></div>
+    <div id="objectives"></div>
+  </aside>
+</div>
+<div id="modal-root"></div>
+<div id="toast-root"></div>
+<canvas id="confetti"></canvas>
+<script src="/vendor/hanzi-writer.min.js"></script>
+<script type="module" src="/js/app.js"></script>
+</body>
+</html>

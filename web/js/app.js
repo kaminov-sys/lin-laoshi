@@ -1,0 +1,140 @@
+// App shell: boot, navigation, teacher panel, Commitment Mode UI, onboarding.
+import { S, h, $, api, avatar, teacher, toast, modal, sfx, play, applyBootstrap, refresh, esc, stopAudio } from './lib.js';
+import { dailyView } from './daily.js';
+import { dashboardView, vocabView, phrasesView, grammarView, progressView, settingsView } from './views.js';
+import { conversationView, pronunciationView, writingView, listeningView, gamesView } from './views2.js';
+
+const NAV = [
+  ['Today', [['dashboard', '🏠', 'Dashboard'], ['daily', '🎯', 'Daily Lesson']]],
+  ['Learn', [['vocab', '📚', 'Vocabulary Academy'], ['phrases', '💬', 'Phrase Academy'], ['grammar', '📐', 'Grammar Lab'], ['writing', '🖌️', 'Character Studio']]],
+  ['Practise', [['conversation', '🗣️', 'Conversation Room'], ['pronunciation', '🎙️', 'Pronunciation Studio'], ['listening', '🎧', 'Listening Challenges'], ['games', '🎮', 'Mini Games']]],
+  ['You', [['progress', '🏆', 'Progress & Rewards'], ['settings', '⚙️', 'Settings']]],
+];
+const ROUTES = { dashboard: dashboardView, daily: dailyView, vocab: vocabView, phrases: phrasesView, grammar: grammarView, writing: writingView, conversation: conversationView,
+  pronunciation: pronunciationView, listening: listeningView, games: gamesView, progress: progressView, settings: settingsView, onboarding: onboardingView };
+let current = { name: '', param: null }, cleanup = null;
+
+export const uiLocked = () => !!(S.settings.onboarded && S.settings.commitment && !S.day.completed && !S.day.skipped);
+export function go(name, param = null) {
+  if (!S.settings.onboarded) name = 'onboarding';
+  else if (uiLocked() && !['daily', 'settings'].includes(name)) { if (current.name) { teacher.say('leave_attempt', { mood: 'stern', speak: 'zh' }); sfx('nag'); } name = 'daily'; }
+  if (typeof cleanup === 'function') { try { cleanup(); } catch (e) { } } cleanup = null; stopAudio();
+  current = { name, param }; const v = $('#view'); v.scrollTop = 0; v.replaceChildren();
+  const page = h('div', { class: 'page' }); v.append(page);
+  cleanup = ROUTES[name](page, param) || null;
+  renderChrome();
+}
+window.linGo = go;
+
+function renderSidebar() {
+  const sb = $('#sidebar'), lock = uiLocked(), lv = S.stats.level, due = (S.stats.upcoming || [{ n: 0 }])[0].n;
+  sb.replaceChildren(h('div', { class: 'brand' }, h('div', { class: 'seal' }, '林'), h('div', {}, h('b', {}, 'Lin Laoshi'), h('span', {}, 'Chinese Immersion'))),
+    ...NAV.flatMap(([label, items]) => [h('div', { class: 'nav-label' }, label), ...items.map(([id, ico, title]) => {
+      const locked = lock && !['daily', 'settings'].includes(id) || !S.settings.onboarded;
+      return h('button', { class: 'nav-item' + (current.name === id ? ' active' : '') + (locked ? ' locked' : ''), title: locked ? 'Finish today’s lesson to unlock' : title, onclick: () => go(id) },
+        h('span', { class: 'ico' }, locked ? '🔒' : ico), h('span', { class: 't' }, title),
+        id === 'daily' ? h('span', { class: 'pill' + (S.day.completed ? ' ok' : '') }, S.day.completed ? '✓' : (S.day.new || []).length || '!') : null,
+        id === 'dashboard' && due && S.day.completed ? h('span', { class: 'pill' }, due) : null);
+    })]),
+    h('div', { class: 'side-foot' }, h('div', { class: 'lv' }, h('span', {}, 'Level ', h('b', {}, lv.level)), h('span', {}, `${lv.xp - lv.floor} / ${lv.next - lv.floor} XP`)),
+      h('div', { class: 'xpbar' }, h('i', { style: { width: Math.round(100 * (lv.xp - lv.floor) / (lv.next - lv.floor)) + '%' } }))));
+}
+const OBJ = { review: d => `Review ${d.review.length} earlier word${d.review.length === 1 ? '' : 's'}`, discovery: d => `Meet ${d.new.length} new words`, recognition: () => 'Recognise & listen', pronunciation: () => 'Say them out loud',
+  application: () => 'Use them in sentences', exam: d => `Pass the final exam (${d.pass_score}%+)`, mistakes: () => 'Review your mistakes' };
+function renderObjectives() {
+  const d = S.day, el = $('#objectives'); if (!d.flags) return;
+  const keys = Object.keys(OBJ).filter(k => !(k === 'review' && !d.review.length) && !(k === 'mistakes' && d.flags.mistakes && !d.mistakes.length) && !(k !== 'review' && k !== 'mistakes' && !d.new.length));
+  const left = keys.filter(k => !d.flags[k]).length;
+  el.replaceChildren(h('div', { class: 'obj-title' }, h('span', {}, 'Today’s objectives'), h('span', {}, d.completed ? 'complete ✓' : d.skipped ? 'skipped' : `${left} left`)),
+    ...keys.map(k => h('div', { class: 'obj' + (d.flags[k] ? ' done' : d.stage === k ? ' now' : '') }, h('span', { class: 'tick' }, '✓'), OBJ[k](d))),
+    h('div', { class: 'mini-stats' }, h('div', {}, h('b', {}, '🔥 ' + S.stats.streak), h('span', {}, 'streak')), h('div', {}, h('b', {}, S.stats.words), h('span', {}, 'words')), h('div', {}, h('b', {}, S.stats.xp), h('span', {}, 'xp'))));
+}
+function renderLockbar() {
+  const lb = $('#lockbar'), on = uiLocked(); lb.classList.toggle('hidden', !on); if (!on) return;
+  const d = S.day, left = Object.keys(d.flags).filter(k => !d.flags[k]).length;
+  lb.replaceChildren(h('span', { class: 'dot' }), h('b', {}, 'COMMITMENT MODE'), h('span', { class: 'grow' }, `${left} objective${left === 1 ? '' : 's'} between you and freedom.`),
+    S.window.desktop ? h('button', { class: 'lb-btn', onclick: pauseLock }, `⏸ Pause 5 min (${2 - (d.pauses || 0)} left)`) : null,
+    h('button', { class: 'lb-btn', onclick: emergencyExit }, '🚪 Emergency exit'));
+}
+export function renderChrome() { renderSidebar(); renderObjectives(); renderLockbar(); }
+document.addEventListener('lin:refresh', renderChrome);
+
+async function pauseLock() {
+  const r = await api.post('/api/window', { action: 'pause' });
+  if (!r.ok) return toast('No pauses left today. 加油！'); await refresh(); toast('Paused for 5 minutes. I’ll be back.');
+}
+function emergencyExit() {
+  const inp = h('input', { class: 'input', placeholder: 'I choose to skip today', style: { width: '100%' } }), err = h('div', { class: 'small', style: { color: 'var(--red)', minHeight: '18px' } });
+  teacher.say('emergency', { mood: 'sad', speak: false });
+  const m = modal(h('div', { class: 'col' }, h('h2', {}, 'Emergency exit'), h('p', { class: 'muted', style: { margin: 0 } }, 'Real life happens. Leaving now unlocks your computer, but today will be recorded as skipped: your streak ends and tomorrow’s review pile gets bigger.'),
+    h('div', { class: 'notice' }, 'To confirm, type exactly: ', h('b', {}, 'I choose to skip today')), inp, err,
+    h('div', { class: 'row', style: { justifyContent: 'flex-end' } }, h('button', { class: 'btn jade', onclick: () => m.close() }, 'Keep learning'), h('button', { class: 'btn ghost', onclick: async () => {
+      const r = await api.post('/api/day/emergency', { phrase: inp.value }); if (!r.ok) { err.textContent = 'That is not the phrase.'; return; }
+      m.close(); await refresh(); S.window = (await api.post('/api/window', { action: 'unlock' })).window; teacher.say('好吧。Today is marked as skipped. Come back tomorrow — I will be here.', { mood: 'sad' }); go('dashboard');
+    } }, 'Skip today'))));
+  inp.addEventListener('keydown', e => e.stopPropagation());
+}
+function leaveAttempt() {
+  if ($('#modal-root .leave')) return; sfx('nag'); api.post('/api/day/leave');
+  teacher.say('leave_attempt', { mood: 'stern', speak: 'zh' });
+  const d = S.day, left = Object.keys(OBJ).filter(k => !d.flags[k]);
+  const m = modal(h('div', { class: 'col leave' }, h('h2', {}, 'Not so fast.'), h('p', { class: 'muted', style: { margin: 0 } }, 'Your daily objectives are not complete. The window stays until they are.'),
+    h('div', {}, left.map(k => h('div', { class: 'obj' + (d.stage === k ? ' now' : '') }, h('span', { class: 'tick' }, '✓'), OBJ[k](d)))),
+    h('div', { class: 'row', style: { justifyContent: 'flex-end' } }, h('button', { class: 'btn ghost sm', onclick: () => { m.close(); emergencyExit(); } }, 'Emergency exit'), h('button', { class: 'btn red', onclick: () => m.close() }, 'Back to the lesson'))), { closable: false });
+}
+async function poll() {
+  try {
+    const r = await api.get('/api/poll'); S.window = r.window;
+    if (r.today !== S.stats.today) return location.reload();
+    for (const ev of r.events) {
+      if (ev.kind === 'leave') leaveAttempt();
+      else if (ev.kind === 'nag') { sfx('nag'); teacher.say('leave_attempt', { mood: 'stern', speak: 'zh' }); toast('🎯 Back to Chinese. Other apps can wait.'); }
+      else if (ev.kind === 'released') toast('Commitment Mode released automatically (safety time limit reached).', { ms: 6000 });
+      else if (ev.kind === 'resume') { toast('Break’s over. 我们继续！'); renderChrome(); }
+    }
+  } catch (e) { }
+}
+
+// ------------------------------------------------------------------ onboarding
+function onboardingView(el) {
+  const st = { name: '', voice: S.settings.voice, commitment: true, time: S.settings.daily_time, reminder: true, startup: false };
+  const voices = h('div', { class: 'col', style: { gap: '8px' } });
+  const drawVoices = () => voices.replaceChildren(...S.voices.map(v => h('div', { class: 'voice' + (st.voice === v.id ? ' sel' : ''), onclick: () => { st.voice = v.id; drawVoices(); play('你好！我是你的中文老师。我们开始吧！', { voice: v.id }); } },
+    h('div', { class: 'icon-btn sm' }, '🔊'), h('div', { class: 'grow' }, h('b', {}, v.name), h('small', {}, `${v.gender} · ${v.style}`)))));
+  drawVoices();
+  const sw = (key) => { const b = h('button', { class: 'switch' + (st[key] ? ' on' : ''), onclick: () => { st[key] = !st[key]; b.classList.toggle('on', st[key]); } }); return b; };
+  const name = h('input', { class: 'input', placeholder: 'Your first name', maxlength: 30 }), time = h('input', { class: 'input', type: 'time', value: st.time, style: { width: '130px' } });
+  name.addEventListener('keydown', e => e.stopPropagation());
+  el.classList.add('onb');
+  el.append(h('div', { class: 'page-head' }, h('div', {}, h('div', { class: 'kicker' }, '欢迎 · Welcome'), h('h1', {}, 'Meet your Chinese teacher.'), h('p', {}, 'Four new words every day, tested until they stick. A minute of setup, then we begin.'))),
+    h('div', { class: 'card col gap-lg' },
+      h('label', { class: 'field' }, 'What should I call you?', name),
+      h('div', { class: 'field' }, 'Choose my voice (click to listen — needs internet the first time)', voices),
+      h('div', {},
+        h('div', { class: 'setting' }, h('div', { class: 'grow' }, h('b', {}, 'Commitment Mode'), h('p', {}, 'Until today’s objectives are done, the lesson stays fullscreen and on top, and the rest of the app is locked. An emergency exit always exists.')), sw('commitment')),
+        h('div', { class: 'setting' }, h('div', { class: 'grow' }, h('b', {}, 'Daily lesson time'), h('p', {}, 'Windows will open your lesson automatically at this time if it is not done yet.')), time, sw('reminder')),
+        h('div', { class: 'setting' }, h('div', { class: 'grow' }, h('b', {}, 'Open when Windows starts'), h('p', {}, 'Only appears if today’s lesson is still unfinished.')), sw('startup'))),
+      h('div', { class: 'row', style: { justifyContent: 'space-between' } }, h('span', { class: 'small muted' }, 'Everything can be changed later in Settings.'),
+        h('button', { class: 'btn red lg', onclick: async e => {
+          e.currentTarget.disabled = true;
+          const r = await api.post('/api/settings', { name: name.value.trim() || 'friend', voice: st.voice, commitment: st.commitment, daily_time: time.value || '19:00', onboarded: true });
+          S.settings = r.settings;
+          api.post('/api/system', { reminder: st.reminder ? (time.value || '19:00') : '', startup: st.startup }).then(r => { if (st.reminder && !r.reminder) toast('Could not create the daily reminder task — you can retry in Settings.'); });
+          await refresh(); S.window = (await api.post('/api/window', { action: 'lock' })).window;
+          $('#app').classList.remove('onboarding'); go('daily');
+        } }, '开始 · Begin'))));
+  teacher.say('welcome', { mood: 'happy' });
+}
+
+// ------------------------------------------------------------------ boot
+async function boot() {
+  avatar.mount($('#avatar'));
+  const b = await api.get('/api/bootstrap'); applyBootstrap(b);
+  $('#bubble-replay').onclick = () => teacher.replay();
+  $('#avatar-wrap').onclick = () => { avatar.set(['happy', 'smirk', 'surprised', 'proud', 'thinking'][Math.floor(Math.random() * 5)], 1800); avatar.hop(); };
+  if (uiLocked()) S.window = (await api.post('/api/window', { action: 'lock' })).window;
+  go(S.settings.onboarded ? (uiLocked() ? 'daily' : 'dashboard') : 'onboarding');
+  setInterval(poll, 2000);
+  window.addEventListener('keydown', e => { if (e.key === 'F11') { e.preventDefault(); api.post('/api/window', { action: 'fullscreen' }); } });
+}
+boot().catch(e => { document.body.innerHTML = '<pre style="padding:40px">Startup error: ' + esc(e.stack || e) + '</pre>'; });

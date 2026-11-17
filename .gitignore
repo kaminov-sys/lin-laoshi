@@ -1,0 +1,10 @@
+# Python environment (rebuild with: python -m venv .venv + pip install)
+.venv/
+__pycache__/
+*.pyc
+
+# Downloaded / generated / personal data (re-create with tools\fetch_assets.py and tools\build_voicepack.py)
+data/
+
+# Local tooling
+.claude/
