@@ -1,15 +1,17 @@
 // App shell: boot, navigation, teacher panel, Commitment Mode UI, onboarding.
 import { S, h, $, api, avatar, teacher, toast, modal, sfx, play, applyBootstrap, refresh, esc, stopAudio } from './lib.js';
+import { ICONS } from './icons.js';
 import { dailyView } from './daily.js';
 import { dashboardView, vocabView, phrasesView, grammarView, progressView, settingsView } from './views.js';
 import { conversationView, pronunciationView, writingView, listeningView, gamesView } from './views2.js';
 
 const NAV = [
-  ['Today', [['dashboard', '🏠', 'Dashboard'], ['daily', '🎯', 'Daily Lesson']]],
-  ['Learn', [['vocab', '📚', 'Vocabulary Academy'], ['phrases', '💬', 'Phrase Academy'], ['grammar', '📐', 'Grammar Lab'], ['writing', '🖌️', 'Character Studio']]],
-  ['Practise', [['conversation', '🗣️', 'Conversation Room'], ['pronunciation', '🎙️', 'Pronunciation Studio'], ['listening', '🎧', 'Listening Challenges'], ['games', '🎮', 'Mini Games']]],
-  ['You', [['progress', '🏆', 'Progress & Rewards'], ['settings', '⚙️', 'Settings']]],
+  ['Today', [['dashboard', '首', 'Dashboard', 'shǒu, first'], ['daily', '课', 'Daily Lesson', 'kè, lesson']]],
+  ['Learn', [['vocab', '词', 'Vocabulary Academy', 'cí, word'], ['phrases', '句', 'Phrase Academy', 'jù, sentence'], ['grammar', '法', 'Grammar Lab', 'fǎ, rule'], ['writing', '字', 'Character Studio', 'zì, character']]],
+  ['Practise', [['conversation', '谈', 'Conversation Room', 'tán, to talk'], ['pronunciation', '音', 'Pronunciation Studio', 'yīn, sound'], ['listening', '听', 'Listening Challenges', 'tīng, to listen'], ['games', '戏', 'Mini Games', 'xì, play']]],
+  ['You', [['progress', '奖', 'Progress & Rewards', 'jiǎng, reward'], ['settings', '设', 'Settings', 'shè, to set up']]],
 ];
+const LOCK_ICON = '<svg viewBox="0 0 12 14" width="10" height="12" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><rect x="1.5" y="6" width="9" height="6.5" rx="1.5"/><path d="M3.5 6V4a2.5 2.5 0 0 1 5 0v2"/></svg>';
 const ROUTES = { dashboard: dashboardView, daily: dailyView, vocab: vocabView, phrases: phrasesView, grammar: grammarView, writing: writingView, conversation: conversationView,
   pronunciation: pronunciationView, listening: listeningView, games: gamesView, progress: progressView, settings: settingsView, onboarding: onboardingView };
 let current = { name: '', param: null }, cleanup = null;
@@ -29,12 +31,14 @@ window.linGo = go;
 function renderSidebar() {
   const sb = $('#sidebar'), lock = uiLocked(), lv = S.stats.level, due = (S.stats.upcoming || [{ n: 0 }])[0].n;
   sb.replaceChildren(h('div', { class: 'brand' }, h('div', { class: 'seal' }, '林'), h('div', {}, h('b', {}, 'Lin Laoshi'), h('span', {}, 'Chinese Immersion'))),
-    ...NAV.flatMap(([label, items]) => [h('div', { class: 'nav-label' }, label), ...items.map(([id, ico, title]) => {
+    ...NAV.flatMap(([label, items]) => [h('div', { class: 'nav-label' }, label), ...items.map(([id, ico, title, gloss]) => {
       const locked = lock && !['daily', 'settings'].includes(id) || !S.settings.onboarded;
-      return h('button', { class: 'nav-item' + (current.name === id ? ' active' : '') + (locked ? ' locked' : ''), title: locked ? 'Finish today’s lesson to unlock' : title, onclick: () => go(id) },
-        h('span', { class: 'ico' }, locked ? '🔒' : ico), h('span', { class: 't' }, title),
-        id === 'daily' ? h('span', { class: 'pill' + (S.day.completed ? ' ok' : '') }, S.day.completed ? '✓' : (S.day.new || []).length || '!') : null,
-        id === 'dashboard' && due && S.day.completed ? h('span', { class: 'pill' }, due) : null);
+      return h('button', { class: 'nav-item' + (current.name === id ? ' active' : '') + (locked ? ' locked' : ''), title: locked ? 'Finish today’s lesson to unlock' : `${title} · ${ico} ${gloss}`, onclick: () => go(id) },
+        h('span', { class: 'ico', html: ICONS[id] }), h('span', { class: 't' }, title),
+        locked ? h('span', { class: 'lk', html: LOCK_ICON })
+          : id === 'daily' ? h('span', { class: 'pill' + (S.day.completed ? ' ok' : '') }, S.day.completed ? '✓' : (S.day.new || []).length || '!')
+          : id === 'dashboard' && due && S.day.completed ? h('span', { class: 'pill' }, due)
+          : h('span', { class: 'cn zh' }, ico));
     })]),
     h('div', { class: 'side-foot' }, h('div', { class: 'lv' }, h('span', {}, 'Level ', h('b', {}, lv.level)), h('span', {}, `${lv.xp - lv.floor} / ${lv.next - lv.floor} XP`)),
       h('div', { class: 'xpbar' }, h('i', { style: { width: Math.round(100 * (lv.xp - lv.floor) / (lv.next - lv.floor)) + '%' } }))));
