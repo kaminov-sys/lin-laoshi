@@ -185,13 +185,13 @@ def main():
         while True:
             time.sleep(3600)
 
+    pending = [c for c in core.courses_summary() if c["required"] and not (c["completed"] or c["skipped"])]
     if server.already_running():
-        if not auto or not core.public_day(core.day_state())["completed"]:
+        if not auto or pending:
             server.tell_running("show")
         return
-    s = core.get_settings()
-    day = core.public_day(core.day_state())
-    if auto and (day["completed"] or day["skipped"] or not s["onboarded"]):
+    s = core.raw_settings()
+    if auto and (not pending or not s["onboarded"]):
         return                                         # nothing to nag about
 
     # allow the teacher to speak without a click, and keep WebView2 data inside the app folder
@@ -203,9 +203,9 @@ def main():
     server.serve()
     speech.load_stt()
 
-    want_lock = bool(s["onboarded"] and s["commitment"] and not day["completed"] and not day["skipped"])
+    want_lock = core.lock_needed()
     win = webview.create_window(
-        "林老师 · Chinese Immersion", "http://127.0.0.1:%d/" % server.PORT,
+        "Lin & Paco · Language Immersion", "http://127.0.0.1:%d/" % server.PORT,
         width=1400, height=880, min_size=(1100, 720), background_color="#F4EEE3", text_select=False)
     ctl.window = win
     win.events.closing += ctl.on_closing

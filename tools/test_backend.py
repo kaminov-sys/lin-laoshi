@@ -12,6 +12,37 @@ def check(name, cond, info=""):
     print(("PASS " if cond else "FAIL ") + name, info)
     if not cond: fails.append(name)
 
+def migration_test():
+    import sqlite3
+    old = os.path.join(tmp, "old.db")
+    c = sqlite3.connect(old)
+    c.executescript("""
+    CREATE TABLE settings(key TEXT PRIMARY KEY, value TEXT);
+    CREATE TABLE cards(hanzi TEXT PRIMARY KEY, status TEXT, introduced TEXT, stability REAL, difficulty REAL, due TEXT, last_review TEXT,
+        reps INTEGER DEFAULT 0, lapses INTEGER DEFAULT 0, correct INTEGER DEFAULT 0, wrong INTEGER DEFAULT 0, leech INTEGER DEFAULT 0);
+    CREATE TABLE reviews(id INTEGER PRIMARY KEY, ts REAL, date TEXT, hanzi TEXT, ex_type TEXT, correct INTEGER, ms INTEGER, context TEXT, srs INTEGER DEFAULT 0, grade INTEGER);
+    CREATE TABLE confusions(hanzi TEXT, other TEXT, n INTEGER, PRIMARY KEY(hanzi, other));
+    CREATE TABLE days(date TEXT PRIMARY KEY, state TEXT, completed INTEGER DEFAULT 0, completed_at REAL, skipped INTEGER DEFAULT 0);
+    CREATE TABLE xp_log(id INTEGER PRIMARY KEY, ts REAL, date TEXT, amount INTEGER, reason TEXT);
+    CREATE TABLE events(id INTEGER PRIMARY KEY, ts REAL, date TEXT, kind TEXT, value TEXT);
+    CREATE TABLE achievements(key TEXT PRIMARY KEY, ts REAL);
+    INSERT INTO cards(hanzi,status,introduced,due,reps,correct) VALUES('你好','review','2026-01-01','2026-01-03',2,5);
+    INSERT INTO days VALUES('2026-01-01','{}',1,1.0,0);
+    INSERT INTO xp_log(ts,date,amount,reason) VALUES(1,'2026-01-01',300,'x');
+    INSERT INTO reviews(ts,date,hanzi,ex_type,correct) VALUES(1,'2026-01-01','你好','mc_meaning',1);
+    """)
+    c.commit(); c.close()
+    keep = core.DB_PATH
+    core.DB_PATH = old; core._conn = None
+    r = core.q1("SELECT lang, correct FROM cards WHERE hanzi='你好'")
+    check("migration keeps cards as Chinese", r and r["lang"] == "zh" and r["correct"] == 5)
+    check("migration keeps days / xp / reviews", core.q1("SELECT COUNT(*) c FROM days WHERE lang='zh' AND completed=1")["c"] == 1
+          and core.total_xp() == 300 and core.q1("SELECT lang FROM reviews")["lang"] == "zh")
+    check("migration made a backup", os.path.exists(old + ".pre-spanish.bak"))
+    core._conn.close(); core._conn = None; core.DB_PATH = keep
+
+migration_test()
+
 def run_day(date, wrong=(), exam_scores=(100,)):
     core.set_fake_date(date)
     st = core.public_day(core.day_state())
@@ -45,7 +76,7 @@ def run_day(date, wrong=(), exam_scores=(100,)):
 n1, r1 = run_day("2026-01-05")
 check("day1 exactly 4 new words", len(n1) == 4, n1)
 check("day1 no reviews", r1 == [])
-check("day1 words are the first four", n1 == [w["hanzi"] for w in core.WORDS[:4]])
+check("day1 words are the first four", n1 == [w["hanzi"] for w in core.words()[:4]])
 core.set_fake_date("2026-01-05")
 check("same day does not regenerate", core.day_state()["new"] == n1)
 
@@ -94,8 +125,37 @@ s1, d1, i1 = srs.schedule(None, None, 0, 3); s2_, d2_, i2 = srs.schedule(s1, d1,
 check("FSRS intervals grow", i1 < i2 < i3, (i1, i2, i3))
 sf, df, i_f = srs.schedule(s3_, d3_, i3, 1)
 check("FSRS lapse shrinks stability + returns tomorrow", sf < s3_ and i_f == 1, (round(s3_, 1), round(sf, 1)))
+
+# ---- Spanish course: independent progress, shared commitment
+core.set_fake_date("2026-01-12")
+core.set_settings({"onboarded": True, "commitment": True})
+with core.using("es"):
+    esd = core.public_day(core.day_state())
+    check("es: 4 Spanish words, first in curriculum", esd["new"] == [w["hanzi"] for w in core.words("es")[:4]], esd["new"])
+    check("es: pronunciation guide generated", core.by_term("es")["hola"]["pinyin"] == "HO·la")
+zh_today = core.public_day(core.day_state())
+check("zh day unaffected by es", set(zh_today["new"]).isdisjoint(esd["new"]))
+check("lock needed while both unfinished", core.lock_needed())
+run_day("2026-01-12")
+check("lock still needed: Spanish unfinished", core.lock_needed())
+with core.using("es"):
+    n_es, _ = run_day("2026-01-12")
+    check("es words stored under es", set(core.card_rows("es")) == set(n_es) and not set(n_es) & set(core.card_rows("zh")))
+check("lock released when both complete", not core.lock_needed())
+check("bilingual + Spanish achievements", {"es_first", "bilingual"} <= {a["key"] for a in core.stats()["achievements"] if a["unlocked"]})
+core.set_fake_date("2026-01-13")
+core.set_settings({"required_es": False})
+run_day("2026-01-13")
+check("optional Spanish does not hold the lock", not core.lock_needed())
+core.set_settings({"required_es": True})
+check("emergency exit skips every required course", core.emergency_exit("t")["ok"] and not core.lock_needed())
+with core.using("es"):
+    core.set_settings({"voice": "es-ES-ElviraNeural"})
+check("per-course voice settings", core.get_settings()["voice"].startswith("zh-") and core.raw_settings()["voice_es"] == "es-ES-ElviraNeural")
 b = core.bootstrap(); json.dumps(b)
-check("bootstrap serialises", len(b["words"]) == len(core.WORDS), len(b["words"]))
+with core.using('es'):
+    json.dumps(core.bootstrap())
+check("bootstrap serialises", len(b["words"]) == len(core.words()), len(b["words"]))
 core._conn.close()
 shutil.rmtree(tmp, ignore_errors=True)
 print("\nFAILED: %s" % fails if fails else "\nALL BACKEND CHECKS PASSED")

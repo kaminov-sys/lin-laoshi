@@ -286,3 +286,54 @@ table.tbl { width: 100%; border-collapse: collapse; font-size: 13.5px; } .tbl th
 .notice { background: var(--gold-soft); color: #6F5113; border-radius: 14px; padding: 12px 16px; font-size: 13.5px; } .notice.info { background: var(--indigo-soft); color: #2A3458; } .notice.ok { background: var(--jade-soft); color: #175840; } .notice.bad { background: var(--red-soft); color: #7E2115; }
 kbd { background: #fff; border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 6px; padding: 1px 6px; font-size: 12px; font-family: var(--ui); font-weight: 700; }
 @media (max-width: 1240px) { #app { grid-template-columns: 76px minmax(0,1fr) 280px; } .nav-item span.t, .nav-item .cn, .brand div, .nav-label, .side-foot { display: none; } .nav-item { justify-content: center; } .nav-item .pill, .nav-item .lk { position: absolute; right: 2px; top: 2px; } #view { padding: 26px 26px 50px; } }
+
+/* ---------- courses: switcher + Spanish course styling */
+.courses { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; background: rgba(255,255,255,.05); padding: 4px; border-radius: 12px; margin: 0 4px 6px; }
+.course { display: flex; align-items: center; justify-content: center; gap: 7px; padding: 7px 6px; border-radius: 9px; color: #9AA0B4; font-weight: 700; font-size: 13px; transition: background .15s, color .15s; }
+.course:hover { color: #fff; }
+.course.on { background: #fff; color: var(--ink); box-shadow: 0 1px 2px rgba(0,0,0,.3); }
+.course .cname { font-family: var(--zh); font-size: 15px; }
+.course:last-child .cname { font-family: var(--display); font-style: italic; }
+.cdot { width: 7px; height: 7px; border-radius: 50%; background: #565C70; flex: none; }
+.cdot.due { background: var(--red); box-shadow: 0 0 0 3px rgba(213,64,46,.22); }
+.cdot.ok { background: var(--jade); }
+.cdot.skip { background: #8A8FA0; }
+@media (max-width: 1240px) { .courses { grid-template-columns: 1fr; } .course .cname { font-size: 12px; } }
+
+body[data-lang="es"] { --zh: "Fraunces", Georgia, serif; }
+body[data-lang="es"] .seal { font-family: "Fraunces", Georgia, serif; font-style: italic; font-weight: 600; transform: rotate(-6deg); }
+body[data-lang="es"] .bigword .hz { font-size: 64px; font-weight: 500; }
+body[data-lang="es"] .ex-prompt .hz { font-size: 52px; font-weight: 500; }
+body[data-lang="es"] .opt.zh { font-size: 21px; font-weight: 600; }
+body[data-lang="es"] .wcard .hz { font-size: 22px; font-weight: 600; }
+body[data-lang="es"] .tile { font-size: 19px; }
+body[data-lang="es"] .sentence .hz { font-size: 20px; }
+body[data-lang="es"] .msg .hz { font-size: 18px; }
+body[data-lang="es"] .memc .hz { font-size: 18px; }
+body[data-lang="es"] .syl .hz { font-size: 20px; }
+body[data-lang="es"] .wordslot { font-size: 26px; }
+body[data-lang="es"] .hero .bigzh { font-family: var(--display); font-style: italic; font-size: 64px; }
+body[data-lang="es"] #teacher-name .zh { font-family: var(--display); font-size: 22px; font-weight: 600; }
+body[data-lang="es"] #bubble-text .z { font-family: var(--display); font-style: italic; font-size: 16px; font-weight: 600; }
+.py .st, .st { color: var(--red); font-weight: 800; }
+.py .dot, .dot { color: var(--ink-3); font-style: normal; padding: 0 1px; }
+.opt.py .st { color: var(--red); }
+
+body[data-lang="es"] #avatar-wrap { background: #F2DDB4; }
+body[data-lang="es"] #avatar-wrap::before { background:
+  radial-gradient(circle at 80% 20%, #F2B43A 0 30px, rgba(242,180,58,.35) 31px 44px, transparent 45px),
+  repeating-conic-gradient(from 0deg at 80% 20%, rgba(255,255,255,.18) 0 6deg, transparent 6deg 18deg),
+  linear-gradient(180deg, #F6E3BE 0%, #E9C88E 100%); }
+body[data-lang="es"] #avatar-wrap::after { content: "¡Olé!"; font-family: "Fraunces", Georgia, serif; font-style: italic; font-weight: 700; font-size: 46px; color: rgba(122,26,44,.09); left: 14px; top: 10px; }
+
+.conj { width: 100%; border-collapse: collapse; }
+.conj td { padding: 9px 12px; border-bottom: 1px solid var(--line-2); }
+.conj td:first-child { color: var(--ink-3); font-size: 13px; width: 42%; }
+.conj td.f { font-family: var(--display); font-size: 20px; font-weight: 600; cursor: pointer; }
+.conj td.f:hover { color: var(--red); }
+.conj .end { color: var(--red); }
+.verbpick { display: flex; flex-wrap: wrap; gap: 8px; }
+.verbpick button { padding: 7px 12px; border-radius: 10px; background: #fff; box-shadow: 0 0 0 1.5px var(--line); font-family: var(--display); font-weight: 600; font-size: 15px; }
+.verbpick button.active { background: var(--ink); color: #fff; box-shadow: none; }
+.phrase-line .wtok { font: inherit; color: inherit; padding: 0 2px; border-radius: 7px; transition: background .12s; }
+.phrase-line .wtok:hover { background: var(--gold-soft); }

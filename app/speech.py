@@ -21,13 +21,29 @@ for d in (AUDIO_DIR, REC_DIR):
     os.makedirs(d, exist_ok=True)
 
 VOICES = [
-    {"id": "zh-CN-XiaoxiaoNeural", "name": "Xiaoxiao 晓晓", "gender": "Female", "style": "Warm, natural — recommended"},
-    {"id": "zh-CN-XiaoyiNeural", "name": "Xiaoyi 晓伊", "gender": "Female", "style": "Lively, bright"},
-    {"id": "zh-CN-YunxiNeural", "name": "Yunxi 云希", "gender": "Male", "style": "Lively, sunny"},
-    {"id": "zh-CN-YunjianNeural", "name": "Yunjian 云健", "gender": "Male", "style": "Deep, energetic"},
-    {"id": "zh-CN-YunyangNeural", "name": "Yunyang 云扬", "gender": "Male", "style": "Professional newsreader"},
+    {"id": "zh-CN-XiaoxiaoNeural", "lang": "zh", "name": "Xiaoxiao 晓晓", "gender": "Female", "style": "Warm, natural — recommended"},
+    {"id": "zh-CN-XiaoyiNeural", "lang": "zh", "name": "Xiaoyi 晓伊", "gender": "Female", "style": "Lively, bright"},
+    {"id": "zh-CN-YunxiNeural", "lang": "zh", "name": "Yunxi 云希", "gender": "Male", "style": "Lively, sunny"},
+    {"id": "zh-CN-YunjianNeural", "lang": "zh", "name": "Yunjian 云健", "gender": "Male", "style": "Deep, energetic"},
+    {"id": "zh-CN-YunyangNeural", "lang": "zh", "name": "Yunyang 云扬", "gender": "Male", "style": "Professional newsreader"},
+    {"id": "es-ES-AlvaroNeural", "lang": "es", "name": "Álvaro", "gender": "Male", "style": "Spain · Paco's voice — recommended"},
+    {"id": "es-MX-JorgeNeural", "lang": "es", "name": "Jorge", "gender": "Male", "style": "Mexico · friendly"},
+    {"id": "es-ES-ElviraNeural", "lang": "es", "name": "Elvira", "gender": "Female", "style": "Spain · clear"},
+    {"id": "es-ES-XimenaNeural", "lang": "es", "name": "Ximena", "gender": "Female", "style": "Spain · warm"},
+    {"id": "es-MX-DaliaNeural", "lang": "es", "name": "Dalia", "gender": "Female", "style": "Mexico · bright"},
 ]
 VOICE_IDS = {v["id"] for v in VOICES}
+VOICE_LANG = {v["id"]: v["lang"] for v in VOICES}
+
+
+def voices_for(lang):
+    return [v for v in VOICES if v["lang"] == lang]
+
+
+def default_voice(lang=None):
+    with core.using(lang or core.cur_lang()):
+        v = core.get_settings()["voice"]
+    return v if VOICE_LANG.get(v) == (lang or core.cur_lang()) else voices_for(lang or core.cur_lang())[0]["id"]
 
 # ------------------------------------------------------------------ TTS
 
@@ -37,12 +53,12 @@ def tts_path(text, voice, slow):
     return os.path.join(AUDIO_DIR, voice, key + ".mp3")
 
 
-def tts(text, voice=None, slow=False):
+def tts(text, voice=None, slow=False, lang=None):
     """Return path of an mp3 for the text (generating + caching if needed), or None when offline."""
     text = (text or "").strip()
     if not text:
         return None
-    voice = voice if voice in VOICE_IDS else core.get_settings()["voice"]
+    voice = voice if voice in VOICE_IDS else default_voice(lang)
     p = tts_path(text, voice, slow)
     if os.path.exists(p) and os.path.getsize(p) > 500:
         return p
@@ -74,12 +90,11 @@ def voicepack_status():
     return dict(_pack)
 
 
-def all_audio_items():
-    from content import extra
+def all_audio_items(lang="zh"):
     items = []
-    for w in core.WORDS:
+    for w in core.words(lang):
         items += [(w["hanzi"], False), (w["hanzi"], True), (w["example"], False)]
-    items += extra.audio_texts()
+    items += core.course(lang)["extra"].audio_texts()
     seen, out = set(), []
     for it in items:
         if it not in seen:
@@ -92,8 +107,8 @@ def build_voicepack(voice=None, workers=6):
     """Pre-generate every curriculum clip so lessons work offline."""
     if _pack["running"]:
         return
-    voice = voice if voice in VOICE_IDS else core.get_settings()["voice"]
-    items = all_audio_items()
+    voice = voice if voice in VOICE_IDS else default_voice()
+    items = all_audio_items(VOICE_LANG[voice])
     _pack.update(running=True, done=0, total=len(items), failed=0, voice=voice)
 
     def work():
@@ -201,12 +216,50 @@ def compare_speech(expected, heard):
                 d["state"] = "wrong"
                 d["heard"] = got[j1 + k][0]
                 d["heard_syl"] = got[j1 + k][1]
-    n = max(1, len(exp))
+    TN = {1: "1st", 2: "2nd", 3: "3rd", 4: "4th", 5: "neutral"}
+    for d in detail:
+        d["label"] = {"ok": "✓ " + TN[d["tone"]], "tone": "tone: heard %s, need %s" % (TN.get(d["heard_tone"], "?"), TN[d["tone"]]),
+                      "wrong": "heard “%s”" % d.get("heard_syl", "?"), "missing": "not heard"}[d["state"]]
+    return _score(detail)
+
+
+def _score(detail):
+    n = max(1, len(detail))
     ok = sum(1 for d in detail if d["state"] == "ok")
     tone = sum(1 for d in detail if d["state"] == "tone")
     score = round(100 * (ok + 0.5 * tone) / n)
     verdict = "good" if score >= 85 else ("tone" if (ok + tone) / n >= 0.8 else "bad")
     return {"score": score, "verdict": verdict, "detail": detail, "sound_match": round(100 * (ok + tone) / n)}
+
+
+def _es_norm(w):
+    import unicodedata
+    w = "".join(c for c in unicodedata.normalize("NFD", w.lower()) if unicodedata.category(c) != "Mn")
+    return re.sub(r"[^a-z0-9ñ]", "", w.replace("ñ", "ñ"))
+
+
+def _es_words(text):
+    return [w for w in re.split(r"[\s¿?¡!.,;:—\"«»()]+", text) if re.search(r"\w", w)]
+
+
+def compare_speech_es(expected, heard):
+    """Word-by-word comparison. Accents are ignored (Whisper's spelling, not your voice, decides them);
+    a word that is close but not identical counts as 'close'."""
+    exp, got = _es_words(expected), _es_words(heard)
+    a, b = [_es_norm(w) for w in exp], [_es_norm(w) for w in got]
+    sm = difflib.SequenceMatcher(a=a, b=b, autojunk=False)
+    detail = [{"hanzi": w, "state": "missing", "label": "not heard"} for w in exp]
+    for tag, i1, i2, j1, j2 in sm.get_opcodes():
+        if tag == "equal":
+            for k in range(i2 - i1):
+                detail[i1 + k].update(state="ok", label="✓", heard=got[j1 + k])
+        elif tag == "replace":
+            for k in range(min(i2 - i1, j2 - j1)):
+                r = difflib.SequenceMatcher(a=a[i1 + k], b=b[j1 + k]).ratio()
+                close = r >= 0.75
+                detail[i1 + k].update(state="tone" if close else "wrong", heard=got[j1 + k],
+                                      label=("close: “%s”" if close else "heard “%s”") % got[j1 + k])
+    return _score(detail)
 
 
 # ------------------------------------------------------------------ recording
@@ -306,19 +359,21 @@ def load_stt(block=False):
         threading.Thread(target=work, daemon=True).start()
 
 
-def transcribe(samples):
+def transcribe(samples, lang="zh"):
     if _model["m"] is None:
         load_stt(block=True)
     if _model["m"] is None:
         return None
-    segs, _ = _model["m"].transcribe(samples, language="zh", beam_size=5, temperature=0.0,
-                                     initial_prompt="以下是普通话的句子。", condition_on_previous_text=False,
+    prompt = "以下是普通话的句子。" if lang == "zh" else "Hola. Esta es una frase en español."
+    segs, _ = _model["m"].transcribe(samples, language=lang, beam_size=5, temperature=0.0,
+                                     initial_prompt=prompt, condition_on_previous_text=False,
                                      vad_filter=False, without_timestamps=True)
-    text = "".join(s.text for s in segs).strip()
-    try:
-        text = _to_simplified(text)
-    except Exception:
-        pass
+    text = ("" if lang == "zh" else " ").join(s.text.strip() for s in segs).strip()
+    if lang == "zh":
+        try:
+            text = _to_simplified(text)
+        except Exception:
+            pass
     return text
 
 
@@ -402,8 +457,8 @@ def pitch_contour(x, points=80):
     return [None if np.isnan(v) else round(float(v), 2) for v in sm]
 
 
-def reference_contour(text, slow=True):
-    p = tts(text, None, slow)
+def reference_contour(text, slow=True, lang=None):
+    p = tts(text, None, slow, lang)
     if not p:
         return []
     try:
@@ -412,7 +467,8 @@ def reference_contour(text, slow=True):
         return []
 
 
-def analyse_recording(expected):
+def analyse_recording(expected, lang=None):
+    lang = lang or core.cur_lang()
     x, path = rec_stop()
     dur = len(x) / SR
     res = {"duration": round(dur, 2), "wav": bool(path), "text": None, "stt": stt_status()}
@@ -420,16 +476,21 @@ def analyse_recording(expected):
         res["error"] = "silent"
         return res
     res["pitch"] = pitch_contour(x)
-    res["ref_pitch"] = reference_contour(expected, slow=len(expected) <= 4)
+    short = len(expected) <= 4 if lang == "zh" else len(expected.split()) <= 1
+    res["ref_pitch"] = reference_contour(expected, slow=short, lang=lang) if expected else []
     try:
-        text = transcribe(x)
+        text = transcribe(x, lang)
     except Exception as e:
         text = None
         res["stt_error"] = repr(e)
     if text is not None:
         res["text"] = text
-        res["heard_pinyin"] = to_pinyin(text)
-        res.update(compare_speech(expected, text))
+        if lang == "zh":
+            res["heard_pinyin"] = to_pinyin(text)
+            res.update(compare_speech(expected, text))
+        else:
+            res["heard_pinyin"] = ""
+            res.update(compare_speech_es(expected, text))
     return res
 
 
@@ -465,8 +526,31 @@ def load_dict():
     return _DICT
 
 
-def lookup(query):
+def lookup_es(query):
+    """Spanish has no offline dictionary bundled: search the course (words, phrases) both directions."""
+    q = _es_norm(query)
+    ql = query.strip().lower()
+    out = []
+    for w in core.words("es"):
+        bare = _es_norm(re.sub(r"^(el|la|los|las) ", "", w["hanzi"].lower()))
+        if q and (q == _es_norm(w["hanzi"]) or q == bare or re.search(r"\b%s\b" % re.escape(ql), w["english"].lower())):
+            out.append({"hanzi": w["hanzi"], "pinyin": w["pinyin"], "defs": [w["english"]], "mine": True})
+    words_in = [t for t in _es_words(query)]
+    if len(words_in) > 1 and not out:
+        for t in words_in:
+            r = lookup_es(t)["items"]
+            out += r[:1]
+    for v in core.course("es")["extra"].VERBS:
+        forms = v["present"] + v["preterite"]
+        if q in [_es_norm(f) for f in forms] and not any(o["hanzi"] == v["inf"] for o in out):
+            out.append({"hanzi": v["inf"], "pinyin": "", "defs": ["%s (a form of %s)" % (v["en"], v["inf"])], "mine": True})
+    return {"kind": "es", "pinyin": "", "items": out[:10]}
+
+
+def lookup(query, lang=None):
     """Dictionary lookup for Chinese text (segment greedily) or an English word."""
+    if (lang or core.cur_lang()) == "es":
+        return lookup_es(query)
     d = load_dict()
     query = query.strip()
     out = []
@@ -478,7 +562,7 @@ def lookup(query):
                 continue
             for L in range(min(6, len(query) - i), 0, -1):
                 w = query[i:i + L]
-                mine = core.BY_HANZI.get(w)
+                mine = core.by_term("zh").get(w)
                 if mine or w in d:
                     out.append({"hanzi": w, "pinyin": mine["pinyin"] if mine else d[w]["pinyin"],
                                 "defs": [mine["english"]] if mine else d[w]["defs"][:4]})
@@ -488,7 +572,7 @@ def lookup(query):
                 i += 1
         return {"kind": "zh", "pinyin": to_pinyin(query), "items": out}
     ql = query.lower()
-    for w in core.WORDS:
+    for w in core.words("zh"):
         if re.search(r"\b%s\b" % re.escape(ql), w["english"].lower()):
             out.append({"hanzi": w["hanzi"], "pinyin": w["pinyin"], "defs": [w["english"]], "mine": True})
     if d and len(out) < 8:

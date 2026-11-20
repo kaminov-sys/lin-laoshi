@@ -27,7 +27,7 @@ def windows_of(pid):
             n = u32.GetWindowTextLengthW(h)
             b = ctypes.create_unicode_buffer(n + 1)
             u32.GetWindowTextW(h, b, n + 1)
-            if "Chinese Immersion" in b.value:
+            if "Language Immersion" in b.value:
                 out.append((h, b.value, p.value))
         return True
     u32.EnumWindows(cb, 0)
@@ -67,8 +67,12 @@ try:
         time.sleep(2)
         check("close refused while locked", p.poll() is None)
         time.sleep(2.5)   # the app UI polls events itself, shows the "Not so fast" dialog and records the attempt
-        day = call("/api/stats")["day"]
-        check("leave attempt reached the UI and was recorded", day.get("leave_attempts", 0) >= 1, day.get("leave_attempts"))
+        n = 0
+        for lang in ("zh", "es"):
+            req = urllib.request.Request(BASE + "/api/stats", headers={"X-Lang": lang})
+            with urllib.request.urlopen(req, timeout=8) as r:
+                n += json.loads(r.read())["day"].get("leave_attempts", 0)
+        check("leave attempt reached the UI and was recorded", n >= 1, n)
     r = call("/api/window", {"action": "quit"})
     check("quit API refused while locked", r.get("error") == "locked", r)
     r = call("/api/day/emergency", {"phrase": "wrong phrase"})

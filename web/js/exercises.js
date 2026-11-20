@@ -1,12 +1,12 @@
 // Exercise generators + the runner used by the daily lesson, reviews, academies and games.
-import { S, h, $, api, shuffle, sample, pick, esc, play, playBtn, stopAudio, sfx, teacher, avatar, pyHTML, normPy, toneVariants, stripTones, practicePool, xpFly, celebrateUnlocks, sleep, isCJK, syllables } from './lib.js';
+import { S, h, $, api, shuffle, sample, pick, esc, play, playBtn, stopAudio, sfx, teacher, avatar, pyHTML, normPy, toneVariants, stripTones, practicePool, xpFly, celebrateUnlocks, sleep, isCJK, syllables, L, wTokens } from './lib.js';
 
 // ------------------------------------------------------------------ distractors
 export function distractors(word, n, { audio = false } = {}) {
   const conf = {}; for (const c of S.stats.confusions || []) { if (c.hanzi === word.hanzi) conf[c.other] = (conf[c.other] || 0) + c.n; if (c.other === word.hanzi) conf[c.hanzi] = (conf[c.hanzi] || 0) + c.n; }
-  const tp = normPy(word.pinyin);
-  let pool = practicePool(10).filter(w => w.hanzi !== word.hanzi && w.english !== word.english && w.pinyin !== word.pinyin && (!audio || normPy(w.pinyin) !== tp));
-  if (pool.length < n) pool = S.words.filter(w => w.hanzi !== word.hanzi && w.english !== word.english && normPy(w.pinyin) !== tp);
+  const tp = L.norm(L.lang === 'zh' ? word.pinyin : word.hanzi), nk = w => L.norm(L.lang === 'zh' ? w.pinyin : w.hanzi);
+  let pool = practicePool(10).filter(w => w.hanzi !== word.hanzi && w.english !== word.english && w.pinyin !== word.pinyin && (!audio || nk(w) !== tp));
+  if (pool.length < n) pool = S.words.filter(w => w.hanzi !== word.hanzi && w.english !== word.english && nk(w) !== tp);
   const scored = pool.map(w => ({ w, s: (conf[w.hanzi] || 0) * 10 + (w.category === word.category ? 2 : 0) + (w.hanzi.length === word.hanzi.length ? 1.5 : 0) + Math.random() * 3 }));
   scored.sort((a, b) => b.s - a.s);
   return shuffle(scored.slice(0, Math.max(n, Math.min(n + 2, scored.length)))).slice(0, n).map(x => x.w);
@@ -15,11 +15,11 @@ export function distractors(word, n, { audio = false } = {}) {
 // ------------------------------------------------------------------ builders
 const SKILL = { mc_meaning: 'meaning', mc_hanzi: 'hanzi', mc_audio: 'listening', audio_meaning: 'listening', mc_pinyin: 'tone', fill: 'usage', build: 'usage', translate: 'usage', type_pinyin: 'recall', match: 'meaning', speak: 'speaking' };
 export function build(type, word) {
-  const tokens = word.ex_seg.split(' ');
-  if (type === 'mc_pinyin' && !toneVariants(word.pinyin, 3).length) type = 'mc_meaning';
-  if (type === 'fill' && !tokens.includes(word.hanzi)) type = 'mc_hanzi';
-  if (type === 'build' && tokens.filter(t => [...t].some(isCJK)).length < 3) type = 'fill';
-  if (type === 'fill' && !tokens.includes(word.hanzi)) type = 'mc_hanzi';
+  const tokens = wTokens(word), target = word.ex_target || word.hanzi;
+  if (type === 'mc_pinyin' && !L.pronVariants(word.pinyin, 3).length) type = 'mc_meaning';
+  if (type === 'fill' && !tokens.includes(target)) type = 'mc_hanzi';
+  if (type === 'build' && tokens.filter(L.isWordTok).length < 3) type = 'fill';
+  if (type === 'fill' && !tokens.includes(target)) type = 'mc_hanzi';
   return { type, word, skill: SKILL[type] };
 }
 export function mixFor(words, types, { perWord = null } = {}) {       // one exercise per (word, type), nicely interleaved
@@ -47,7 +47,7 @@ function options(items, cls, onPick, keyed = true) {
   return box;
 }
 function mcRender(ex, body, finish, cfg) {
-  const w = ex.word, ds = cfg.distractors(), items = shuffle([{ ok: true, word: w, html: cfg.label(w) }, ...ds.map(d => ({ ok: false, word: d.word || d, html: d.html || cfg.label(d) }))]);
+  const w = ex.word, ds = cfg.distractors(), items = shuffle([{ ok: true, word: w, html: cfg.label(w) }, ...ds.map(d => ({ ok: false, word: d.word || d, html: d.html || cfg.label(d) }))]); ex._items = items;
   body.append(h('div', { class: 'ex-q' }, cfg.q), cfg.prompt(), options(items, cfg.cls || '', (it, btn, box) => {
     box.classList.add('locked'); btn.classList.add(it.ok ? 'correct' : 'wrong');
     [...box.children].forEach((b, i) => { if (items[i].ok) b.classList.add('correct'); else if (b !== btn) b.classList.add('dim'); });
@@ -58,7 +58,7 @@ function mcRender(ex, body, finish, cfg) {
 const hzLabel = w => `<span class="zh">${esc(w.hanzi)}</span>`;
 const RENDER = {
   mc_meaning(ex, body, fin) { const w = ex.word; mcRender(ex, body, fin, { q: 'What does this mean?', label: x => esc(x.english), distractors: () => distractors(w, 3),
-    prompt: () => h('div', { class: 'ex-prompt' }, h('div', { class: 'hz' }, w.hanzi), ex.exam ? null : h('div', { class: 'py', html: pyHTML(w.pinyin) }), h('div', { class: 'row', style: { justifyContent: 'center', marginTop: '10px' } }, playBtn(w.hanzi, { cls: 'sm' }))) }); },
+    prompt: () => h('div', { class: 'ex-prompt' }, h('div', { class: 'hz' }, w.hanzi), ex.exam ? null : h('div', { class: 'py', html: L.pronHTML(w.pinyin) }), h('div', { class: 'row', style: { justifyContent: 'center', marginTop: '10px' } }, playBtn(w.hanzi, { cls: 'sm' }))) }); },
   mc_hanzi(ex, body, fin) { const w = ex.word; mcRender(ex, body, fin, { q: 'Choose the Chinese word', cls: 'zh', label: hzLabel, distractors: () => distractors(w, 3),
     prompt: () => h('div', { class: 'ex-prompt' }, h('div', { class: 'en' }, w.english), h('div', { class: 'sub' }, w.emoji)) }); },
   mc_audio(ex, body, fin) { const w = ex.word; let b; mcRender(ex, body, fin, { q: 'Listen — which word did you hear?', cls: 'zh', label: hzLabel, distractors: () => distractors(w, 3, { audio: true }),
@@ -67,10 +67,10 @@ const RENDER = {
   audio_meaning(ex, body, fin) { const w = ex.word; let b; mcRender(ex, body, fin, { q: 'Listen — what does it mean?', label: x => esc(x.english), distractors: () => distractors(w, 3, { audio: true }),
     prompt: () => h('div', { class: 'ex-prompt' }, b = h('button', { class: 'bigplay', onclick: () => play(w.hanzi, { btn: b }) }, '🔊'), h('div', { class: 'sub mt' }, h('button', { class: 'btn ghost sm', onclick: () => play(w.hanzi, { slow: true, btn: b }) }, '🐢 Slower'))),
     auto: () => setTimeout(() => play(w.hanzi, { btn: b }), 350) }); ex.replay = () => play(w.hanzi, { btn: b }); },
-  mc_pinyin(ex, body, fin) { const w = ex.word; mcRender(ex, body, fin, { q: 'Which tones are correct?', cls: 'py', label: x => pyHTML(x.pinyin || x), distractors: () => toneVariants(w.pinyin, 3).map(v => ({ html: pyHTML(v), word: null })),
+  mc_pinyin(ex, body, fin) { const w = ex.word; mcRender(ex, body, fin, { q: L.pronQ, cls: 'py', label: x => L.pronHTML(x.pinyin || x), distractors: () => L.pronVariants(w.pinyin, 3).map(v => ({ html: L.pronHTML(v), word: null })),
     prompt: () => h('div', { class: 'ex-prompt' }, h('div', { class: 'hz' }, w.hanzi), h('div', { class: 'sub' }, w.english), ex.exam ? null : h('div', { class: 'row', style: { justifyContent: 'center', marginTop: '10px' } }, playBtn(w.hanzi, { cls: 'sm' }))) }); },
-  fill(ex, body, fin) { const w = ex.word; const sent = w.ex_seg.split(' ').map(t => t === w.hanzi ? '<span style="color:var(--red);letter-spacing:2px">＿＿</span>' : esc(t)).join('');
-    mcRender(ex, body, fin, { q: 'Fill in the blank', cls: 'zh', label: hzLabel, distractors: () => distractors(w, 3).filter(d => !w.ex_seg.split(' ').includes(d.hanzi)),
+  fill(ex, body, fin) { const w = ex.word, tg = w.ex_target || w.hanzi, BL = '\u0000'; const sent = esc(L.join(wTokens(w).map(t => t === tg ? BL : t))).replace(BL, '<span style="color:var(--red);letter-spacing:2px">＿＿＿</span>');
+    mcRender(ex, body, fin, { q: 'Fill in the blank', cls: 'zh', label: hzLabel, distractors: () => distractors(w, 3).filter(d => !wTokens(w).includes(d.ex_target || d.hanzi)),
       prompt: () => h('div', { class: 'ex-prompt' }, h('div', { class: 'hz', style: { fontSize: '40px' }, html: sent }), h('div', { class: 'sub' }, w.ex_english)) }); },
   translate(ex, body, fin) { const w = ex.word; mcRender(ex, body, fin, { q: 'Translate this sentence', label: x => esc(x.ex_english),
       distractors: () => sample(practicePool(12).filter(x => x.hanzi !== w.hanzi && x.ex_english !== w.ex_english), 3),
@@ -83,7 +83,7 @@ const RENDER = {
     if (ex.audio || ex.playFn) { if (!ex.noauto) setTimeout(() => go(false), 350); ex.replay = () => go(false); }
   },
   build(ex, body, fin) {
-    const w = ex.word, target = w.ex_seg.split(' ').filter(t => [...t].some(isCJK)); let tiles = shuffle(target), guard = 0;
+    const w = ex.word, target = wTokens(w).filter(L.isWordTok); let tiles = shuffle(target), guard = 0;
     while (tiles.join('') === target.join('') && guard++ < 10) tiles = shuffle(target);
     const placed = [], line = h('div', { class: 'tiles slotline' }), bank = h('div', { class: 'tiles' });
     const check = h('button', { class: 'btn red lg', disabled: true, onclick: () => { check.remove(); const ok = placed.map(p => p.t).join('') === target.join(''); fin(ok, null); } }, 'Check');
@@ -93,11 +93,11 @@ const RENDER = {
     body.append(h('div', { class: 'ex-q' }, 'Build the sentence'), h('div', { class: 'ex-prompt', style: { paddingBottom: '10px' } }, h('div', { class: 'en', style: { fontSize: '26px' } }, w.ex_english)), line, bank, h('div', { class: 'center mt-lg' }, check));
   },
   type_pinyin(ex, body, fin) {
-    const w = ex.word, inp = h('input', { class: 'input typein', placeholder: 'type the pinyin (tones optional)…', autocomplete: 'off', spellcheck: 'false' });
-    const go = () => { if (ex.done || !inp.value.trim()) return; const v = inp.value.trim(); const ok = normPy(v) === normPy(w.pinyin) || v === w.hanzi; inp.disabled = true; btn.remove(); fin(ok, null); };
+    const w = ex.word, inp = h('input', { class: 'input typein', placeholder: L.typeHint, autocomplete: 'off', spellcheck: 'false' });
+    const go = () => { if (ex.done || !inp.value.trim()) return; const v = inp.value.trim(); const ok = L.typeCheck(v, w); inp.disabled = true; btn.remove(); fin(ok, null); };
     const btn = h('button', { class: 'btn red lg', onclick: go }, 'Check');
     inp.addEventListener('keydown', e => { if (e.key === 'Enter') { e.stopPropagation(); go(); } e.stopPropagation(); });
-    body.append(h('div', { class: 'ex-q' }, 'How do you say it? Type the pinyin'), h('div', { class: 'ex-prompt' }, h('div', { class: 'en' }, w.english), h('div', { class: 'sub' }, w.emoji)), inp, h('div', { class: 'center mt-lg' }, btn));
+    body.append(h('div', { class: 'ex-q' }, L.typeQ), h('div', { class: 'ex-prompt' }, h('div', { class: 'en' }, w.english), h('div', { class: 'sub' }, w.emoji)), inp, h('div', { class: 'center mt-lg' }, btn));
     setTimeout(() => inp.focus(), 100);
   },
   match(ex, body, fin) {
@@ -147,11 +147,11 @@ export function runExercises(container, list, { context = 'practice', stage = ''
       else { streak = 0; sfx('bad'); if (requeue && cur.tries < 3) queue.push({ ...cur, done: false, tries: cur.tries }); }
       if (!quiet) {
         if (ok && streak > 0 && streak % 5 === 0) teacher.say('streak3', { mood: 'joy', speak: 'zh' });
-        else if (ok) teacher.say(`${pick(S.teacher.lines.correct)} ${pick(S.teacher.lines.correct_en)}`, { mood: pick(['happy', 'happy', 'proud', 'smirk']), speak: exam ? false : 'zh', ms: 2200 });
+        else if (ok) teacher.say(`{${pick(S.teacher.lines.correct)}} ${pick(S.teacher.lines.correct_en)}`, { mood: pick(['happy', 'happy', 'proud', 'smirk']), speak: exam ? false : 'zh', ms: 2200 });
         else teacher.say(`${pick(S.teacher.lines.wrong)} ${pick(S.teacher.lines.wrong_en)}`, { mood: pick(['sad', 'frustrated', 'stern', 'surprised']), speak: false, ms: 2600 });
       }
       onAnswer && onAnswer(ok, cur, res);
-      const info = cur.explain ? h('div', { class: 'ans' }, cur.explain) : w && cur.type !== 'match' ? h('div', { class: 'ans' }, h('span', { class: 'zh' }, w.hanzi + ' '), h('span', { class: 'py', html: pyHTML(w.pinyin) }), ' — ' + w.english, ['build', 'fill', 'translate'].includes(cur.type) ? h('div', {}, h('span', { class: 'zh' }, w.example), ' ', h('span', { class: 'small', html: pyHTML(w.ex_pinyin) })) : null) : null;
+      const info = cur.explain ? h('div', { class: 'ans' }, cur.explain) : w && cur.type !== 'match' ? h('div', { class: 'ans' }, h('span', { class: 'zh' }, w.hanzi + ' '), h('span', { class: 'py', html: L.pronHTML(w.pinyin) }), ' — ' + w.english, ['build', 'fill', 'translate'].includes(cur.type) ? h('div', {}, h('span', { class: 'zh' }, w.example), ' ', h('span', { class: 'small', html: pyHTML(w.ex_pinyin) })) : null) : null;
       const cont = h('button', { class: 'btn lg ' + (ok ? 'jade' : 'red'), onclick: next }, i + 1 >= queue.length ? 'Finish' : 'Continue', h('kbd', { style: { marginLeft: '6px', color: '#333' } }, '↵'));
       foot.replaceChildren(h('div', { class: 'ex-foot ' + (ok ? 'good' : 'bad') }, h('div', { class: 'grow' }, h('div', { class: 'ttl' }, ok ? pick(['Correct!', 'Right!', 'Exactly.', 'Well done!']) : (cur.type === 'match' ? 'Matched — with a few slips' : 'Not quite — the answer is:')), info),
         w && (!['mc_audio', 'audio_meaning'].includes(cur.type) || !ok) ? playBtn(['build', 'fill', 'translate'].includes(cur.type) ? w.example : w.hanzi, { cls: 'sm' }) : null, cont));
@@ -178,7 +178,7 @@ export function speakWidget(text, pinyin, { onResult = null, english = '' } = {}
   const out = h('div', { class: 'mt' }), btn = h('button', { class: 'rec-btn', title: 'Click to record, click again to stop' }, '🎙️'), hint = h('div', { class: 'muted small mt' }, 'Click the microphone, say it, click again.');
   const slow = text.length <= 4;
   const el = h('div', { class: 'center' },
-    h('div', { class: 'ex-prompt', style: { paddingBottom: '12px' } }, h('div', { class: 'hz', style: text.length > 5 ? { fontSize: '40px' } : {} }, text), h('div', { class: 'py', html: pyHTML(pinyin) }), english ? h('div', { class: 'sub' }, english) : null),
+    h('div', { class: 'ex-prompt', style: { paddingBottom: '12px' } }, h('div', { class: 'hz', style: text.length > (L.lang === 'zh' ? 5 : 14) ? { fontSize: '40px' } : {} }, text), pinyin ? h('div', { class: 'py', html: L.pronHTML(pinyin) }) : null, english ? h('div', { class: 'sub' }, english) : null),
     h('div', { class: 'row', style: { justifyContent: 'center', gap: '18px' } }, playBtn(text), slow ? playBtn(text, { slow: true }) : null, btn), hint, out);
   async function stop() {
     recording = false; clearInterval(lvlTimer); btn.classList.remove('rec'); btn.textContent = '⏳'; btn.disabled = true; hint.textContent = 'Listening to your recording…'; avatar.set('thinking', 0);
@@ -191,7 +191,7 @@ export function speakWidget(text, pinyin, { onResult = null, english = '' } = {}
     hint.textContent = 'Try again as often as you like.';
     if (r.text != null) {
       const v = r.verdict; teacher.say(v === 'good' ? 'speak_good' : v === 'tone' ? 'speak_tone' : 'speak_bad', { mood: v === 'good' ? 'joy' : v === 'tone' ? 'thinking' : 'sad', speak: v === 'good' ? 'zh' : false }); sfx(v === 'good' ? 'ok' : 'bad');
-      out.append(h('div', { class: 'syls' }, r.detail.map(d => h('div', { class: 'syl ' + d.state }, h('div', { class: 'hz' }, d.hanzi), h('small', {}, d.state === 'ok' ? '✓ ' + TN[d.tone] : d.state === 'tone' ? `tone: heard ${TN[d.heard_tone]}, need ${TN[d.tone]}` : d.state === 'wrong' ? `heard “${d.heard_syl || '?'}”` : 'not heard')))),
+      out.append(h('div', { class: 'syls' }, r.detail.map(d => h('div', { class: 'syl ' + d.state }, h('div', { class: 'hz' }, d.hanzi), h('small', {}, d.label || (d.state === 'ok' ? '✓ ' + TN[d.tone] : d.state === 'tone' ? `tone: heard ${TN[d.heard_tone]}, need ${TN[d.tone]}` : d.state === 'wrong' ? `heard “${d.heard_syl || '?'}”` : 'not heard'))))),
         h('div', { class: 'mt small' }, h('b', {}, `Score ${r.score}% `), h('span', { class: 'muted' }, '· I heard: '), h('span', { class: 'zh', style: { fontSize: '18px' } }, r.text || '—'), ' ', h('span', { class: 'muted' }, r.heard_pinyin || '')));
     } else out.append(h('div', { class: 'notice' }, 'Speech recognition is not available right now, so I cannot score this automatically. Compare your melody with mine below and listen to yourself.'));
     const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); svg.setAttribute('class', 'pitch'); out.append(h('div', { class: 'mt' }, svg, h('div', { class: 'legend' }, h('span', {}, h('i', { style: { background: '#2B3A67' } }), 'Teacher’s melody'), h('span', {}, h('i', { style: { background: '#D5402E' } }), 'Your melody'),

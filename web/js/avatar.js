@@ -1,6 +1,7 @@
-// Teacher Lin — hand-drawn, parametric SVG avatar. Expressions are eased every frame,
-// the mouth is driven by the real audio amplitude (see audio.js) for lip-sync.
-const SVG = `
+// Teachers — hand-drawn, parametric SVG avatars (Lin Laoshi, Maestro Paco). Expressions are eased every
+// frame, the mouth is driven by the real audio amplitude (see lib.js) for lip-sync. Both drawings share
+// the same element ids and face geometry, so one animation engine drives either character.
+const SVG_LIN = `
 <svg viewBox="0 0 300 280" xmlns="http://www.w3.org/2000/svg" aria-label="Teacher Lin">
   <defs>
     <clipPath id="av-eyeL"><ellipse id="av-clipL" cx="121" cy="147" rx="12.5" ry="10"/></clipPath>
@@ -49,6 +50,70 @@ const SVG = `
   </g>
 </svg>`;
 
+// Maestro Paco — matador in a burgundy-and-gold traje de luces, montera hat, red muleta over the shoulder.
+const SVG_PACO = `
+<svg viewBox="0 0 300 280" xmlns="http://www.w3.org/2000/svg" aria-label="Maestro Paco">
+  <defs>
+    <clipPath id="av-eyeL"><ellipse id="av-clipL" cx="121" cy="147" rx="12" ry="9"/></clipPath>
+    <clipPath id="av-eyeR"><ellipse id="av-clipR" cx="179" cy="147" rx="12" ry="9"/></clipPath>
+    <clipPath id="av-mouthclip"><path id="av-mouthclip-p" d=""/></clipPath>
+    <linearGradient id="pc-hair" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#2A2426"/><stop offset="1" stop-color="#121012"/></linearGradient>
+    <linearGradient id="pc-cape" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#E0263A"/><stop offset="1" stop-color="#A30D24"/></linearGradient>
+    <pattern id="pc-astra" width="7" height="7" patternUnits="userSpaceOnUse"><rect width="7" height="7" fill="#1A1718"/><circle cx="3.5" cy="3.5" r="2.2" fill="none" stroke="#3A3436" stroke-width="1.1"/></pattern>
+  </defs>
+  <g id="av-all">
+    <g id="av-body">
+      <path d="M134 190 h32 v38 q-16 10 -32 0z" fill="#E7AE86"/>
+      <path d="M134 210 q16 12 32 0 v-8 h-32z" fill="#D4956C" opacity=".7"/>
+      <path d="M34 284 C38 242 92 228 128 222 L150 252 L172 222 C208 228 262 242 266 284Z" fill="#7A1A2C"/>
+      <path d="M128 222 L150 252 L172 222 L166 214 L150 238 L134 214Z" fill="#FBF7EE"/>
+      <path d="M143 223 L150 229 L157 223 L153 252 L150 257 L147 252Z" fill="#111"/>
+      <path d="M56 250 C62 232 96 224 118 225 C110 238 96 251 76 259 C66 262 58 258 56 250Z" fill="#D9A63C"/>
+      <path d="M62 249 C70 237 92 231 108 230" stroke="#9C6F1C" stroke-width="2" fill="none"/>
+      <g fill="#D9A63C"><circle cx="62" cy="261" r="3.4"/><circle cx="70" cy="264" r="3.4"/><circle cx="79" cy="264" r="3.4"/><circle cx="88" cy="261" r="3.4"/><circle cx="97" cy="256" r="3.4"/></g>
+      <path d="M100 284 c-2 -14 6 -22 14 -24 c-8 8 -6 16 2 18 c-8 -10 2 -18 10 -16" stroke="#D9A63C" stroke-width="3" fill="none" stroke-linecap="round"/>
+      <path d="M120 236 l6 8 -8 4 z" fill="#D9A63C"/>
+      <path d="M186 228 C214 224 248 236 264 258 L276 284 L192 284 C202 266 200 246 186 228Z" fill="url(#pc-cape)"/>
+      <path d="M206 236 C220 250 224 266 222 284 M232 244 C242 258 246 270 248 284" stroke="#8C0A1E" stroke-width="2.5" fill="none" stroke-linecap="round" opacity=".7"/>
+      <path d="M186 228 C206 224 232 228 252 240" stroke="#F06A78" stroke-width="2" fill="none" opacity=".55"/>
+    </g>
+    <g id="av-head">
+      <ellipse cx="94" cy="150" rx="8.5" ry="13" fill="#E7AE86"/><ellipse cx="206" cy="150" rx="8.5" ry="13" fill="#E7AE86"/>
+      <path d="M96 128 C96 84 204 84 204 128 C204 170 190 204 150 211 C110 204 96 170 96 128Z" fill="#F1C29C"/>
+      <path d="M100 166 C108 192 128 206 150 211 C172 206 192 192 200 166 C192 188 172 200 150 202 C128 200 108 188 100 166Z" fill="#E3A982" opacity=".6"/>
+      <ellipse id="av-blushL" cx="113" cy="170" rx="11" ry="6" fill="#E08066" opacity=".18"/><ellipse id="av-blushR" cx="187" cy="170" rx="11" ry="6" fill="#E08066" opacity=".18"/>
+      <g clip-path="url(#av-eyeL)"><rect x="105" y="132" width="34" height="32" fill="#fff"/><g id="av-irisL"><circle cx="121" cy="148" r="7.4" fill="#4A2A1A"/><circle cx="121" cy="148" r="3.5" fill="#160D09"/><circle cx="123.5" cy="144.8" r="2.2" fill="#fff"/></g></g>
+      <g clip-path="url(#av-eyeR)"><rect x="161" y="132" width="34" height="32" fill="#fff"/><g id="av-irisR"><circle cx="179" cy="148" r="7.4" fill="#4A2A1A"/><circle cx="179" cy="148" r="3.5" fill="#160D09"/><circle cx="181.5" cy="144.8" r="2.2" fill="#fff"/></g></g>
+      <path id="av-lashL" d="" fill="none" stroke="#1E1719" stroke-width="2.6" stroke-linecap="round"/><path id="av-lashR" d="" fill="none" stroke="#1E1719" stroke-width="2.6" stroke-linecap="round"/>
+      <path id="av-browL" d="M104 128 Q119 116 137 123" fill="none" stroke="#1C1617" stroke-width="5.2" stroke-linecap="round"/>
+      <path id="av-browR" d="M163 123 Q181 116 196 128" fill="none" stroke="#1C1617" stroke-width="5.2" stroke-linecap="round"/>
+      <path d="M152 147 C151 157 147 163 143 168 C147 172 154 172 158 168" fill="none" stroke="#C98760" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+      <path id="av-mouth" d="" fill="#5E1E1E"/>
+      <g clip-path="url(#av-mouthclip)"><rect id="av-teeth" x="132" y="170" width="36" height="9" rx="2" fill="#fff"/><ellipse id="av-tongue" cx="150" cy="200" rx="10" ry="6" fill="#DD7468"/></g>
+      <path id="av-lips" d="" fill="none" stroke="#A8483C" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+      <path d="M150 174 C143 171 133 171 127 176 C123 180 118 181 114 177 C116 185 126 187 133 183 C139 179 145 178 150 179Z M150 174 C157 171 167 171 173 176 C177 180 182 181 186 177 C184 185 174 187 167 183 C161 179 155 178 150 179Z" fill="#1C1617"/>
+      <path d="M146 202 q4 2.5 8 0" fill="none" stroke="#C98760" stroke-width="1.8" stroke-linecap="round"/>
+      <path d="M96 132 C92 104 112 88 150 86 C188 88 208 104 204 132 C200 116 190 106 176 102 C160 108 140 108 124 102 C110 106 100 116 96 132Z" fill="url(#pc-hair)"/>
+      <path d="M96 128 C94 146 96 160 101 168 L104 168 C101 156 101 142 103 128Z M204 128 C206 146 204 160 199 168 L196 168 C199 156 199 142 197 128Z" fill="url(#pc-hair)"/>
+      <g id="av-bun">
+        <path d="M100 104 C98 70 122 54 150 54 C178 54 202 70 200 104 C184 96 166 93 150 93 C134 93 116 96 100 104Z" fill="url(#pc-astra)"/>
+        <circle cx="98" cy="102" r="13" fill="url(#pc-astra)"/><circle cx="202" cy="102" r="13" fill="url(#pc-astra)"/>
+        <path d="M101 103 C116 95 134 92 150 92 C166 92 184 95 199 103" stroke="#D9A63C" stroke-width="2.2" fill="none"/>
+        <circle cx="98" cy="102" r="13" fill="none" stroke="#0E0C0D" stroke-width="1.4"/><circle cx="202" cy="102" r="13" fill="none" stroke="#0E0C0D" stroke-width="1.4"/>
+        <path d="M128 64 q22 -10 44 0" stroke="#4A4244" stroke-width="2" fill="none" opacity=".7" stroke-linecap="round"/>
+      </g>
+      <path id="av-sweat" d="M216 106 q7 11 0 15 q-7 -4 0 -15z" fill="#8FC7E8" opacity="0"/>
+      <g id="av-spark" opacity="0" fill="#D9A63C"><path d="M62 92 l3 8 l8 3 l-8 3 l-3 8 l-3 -8 l-8 -3 l8 -3z"/><path d="M238 70 l2.4 6 l6 2.4 l-6 2.4 l-2.4 6 l-2.4 -6 l-6 -2.4 l6 -2.4z"/><path d="M248 150 l2 5 l5 2 l-5 2 l-2 5 l-2 -5 l-5 -2 l5 -2z"/></g>
+    </g>
+  </g>
+</svg>`;
+
+const CHARS = {
+  lin: { svg: () => SVG_LIN, flick: 3.5, energy: 1, moods: {} },
+  paco: { svg: () => SVG_PACO, flick: 0, energy: 1.7, moods: { neutral: { smile: .6, brow: -1.5, blush: .2 }, happy: { smile: 1, open: .35, w: 17, brow: -4 } } },
+};
+let who = 'lin', running = false;
+
 const MOODS = {
   neutral:    { brow: 0, tiltB: 0, asym: 0, eye: 1, joy: 0, wink: 0, smile: .38, open: 0, w: 13, blush: .25, sweat: 0, spark: 0, head: 0, px: 0, py: 0 },
   happy:      { brow: -2.5, eye: 1, smile: .9, open: .22, w: 16, blush: .7 },
@@ -66,14 +131,17 @@ const MOODS = {
 let root, els = {}, cur = { ...MOODS.neutral }, target = { ...MOODS.neutral }, base = 'neutral';
 let talk = 0, talkSmooth = 0, blink = 1, nextBlink = 0, revertAt = 0, bounce = 0, gaze = { x: 0, y: 0 }, fakeTalkUntil = 0;
 
-function moodOf(name) { return { ...MOODS.neutral, ...(MOODS[name] || {}) }; }
+function moodOf(name) { const o = CHARS[who].moods; return { ...MOODS.neutral, ...(o.neutral || {}), ...(MOODS[name] || {}), ...(name !== 'neutral' && o[name] || {}) }; }
 
-export function mount(el) {
-  root = el; el.innerHTML = SVG;
+export function mount(el, character = 'lin') {
+  who = CHARS[character] ? character : 'lin'; cur = moodOf('neutral'); target = moodOf('neutral'); els = {};
+  root = el; el.innerHTML = CHARS[who].svg();
   for (const id of ['all', 'head', 'body', 'clipL', 'clipR', 'irisL', 'irisR', 'lashL', 'lashR', 'browL', 'browR', 'mouth', 'lips', 'mouthclip-p', 'teeth', 'tongue', 'blushL', 'blushR', 'sweat', 'spark', 'bun'])
     els[id] = el.querySelector('#av-' + id);
+  if (running) return;
+  running = true;
   window.addEventListener('mousemove', e => {
-    const r = el.getBoundingClientRect();
+    const r = root.getBoundingClientRect();
     gaze.x = Math.max(-1, Math.min(1, (e.clientX - (r.left + r.width / 2)) / 500));
     gaze.y = Math.max(-1, Math.min(1, (e.clientY - (r.top + r.height / 2)) / 400));
   });
@@ -96,9 +164,9 @@ function frame(t) {
   let tv = talk;
   if (t < fakeTalkUntil) tv = Math.max(tv, .25 + .45 * Math.abs(Math.sin(t / 70) * Math.sin(t / 173)));
   talkSmooth += (tv - talkSmooth) * 0.45;
-  const sway = Math.sin(t / 1900) * 1.3, breathe = Math.sin(t / 1500) * 1.4;
+  const E = CHARS[who].energy, sway = Math.sin(t / (1900 / E)) * 1.3 * E, breathe = Math.sin(t / 1500) * 1.4;
   bounce *= 0.9;
-  const hopY = -Math.abs(Math.sin(t / 90)) * 16 * bounce;
+  const hopY = -Math.abs(Math.sin(t / 90)) * 16 * E * bounce;
   els.all.setAttribute('transform', `translate(0 ${6 + hopY})`);
   els.body.setAttribute('transform', `translate(0 ${breathe * .5})`);
   els.head.setAttribute('transform', `translate(0 ${breathe}) rotate(${cur.head + sway + talkSmooth * Math.sin(t / 140) * 1.2} 150 210)`);
@@ -110,7 +178,7 @@ function frame(t) {
   const lash = (cx, open, flip) => {
     const o = Math.min(1.3, open), top = 147 - 10 * o, curve = o < .2 ? (cur.joy > .5 || cur.wink > .5 ? -7 : 3) : -4 * o;
     const y = o < .2 ? 148 : top + 4.5;
-    return `M${cx - 13.5} ${y + (o < .2 ? 0 : 3)} Q${cx} ${y + curve * (o < .2 ? 1 : 1.6)} ${cx + 13.5} ${y + (o < .2 ? 0 : 3)}` + (o >= .2 ? ` l${flip * 3.5} -3` : '');
+    return `M${cx - 13.5} ${y + (o < .2 ? 0 : 3)} Q${cx} ${y + curve * (o < .2 ? 1 : 1.6)} ${cx + 13.5} ${y + (o < .2 ? 0 : 3)}` + (o >= .2 && CHARS[who].flick ? ` l${flip * CHARS[who].flick} -3` : '');
   };
   els.lashL.setAttribute('d', lash(121, eyeL, -1)); els.lashR.setAttribute('d', lash(179, eyeR, 1));
   // brows

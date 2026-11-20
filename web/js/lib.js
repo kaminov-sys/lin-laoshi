@@ -11,8 +11,8 @@ for (const m of ['append', 'replaceChildren', 'prepend']) {
 export const S = { words: [], by: {}, settings: {}, day: {}, stats: {}, window: {} };
 
 export const api = {
-  async get(p) { const r = await fetch(p); return r.json(); },
-  async post(p, body) { const r = await fetch(p, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body || {}) }); return r.json(); },
+  async get(p) { const r = await fetch(p, { headers: S.lang ? { 'X-Lang': S.lang } : {} }); return r.json(); },
+  async post(p, body) { const r = await fetch(p, { method: 'POST', headers: { 'Content-Type': 'application/json', ...(S.lang ? { 'X-Lang': S.lang } : {}) }, body: JSON.stringify(body || {}) }); return r.json(); },
 };
 
 export function h(tag, props, ...kids) {
@@ -75,6 +75,68 @@ export function toneNotes(w) {
   return notes;
 }
 
+// ------------------------------------------------------------------ Spanish helpers
+const deacc = s => s.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/ñ/g, 'ñ');
+export const normEs = s => deacc(String(s).toLowerCase().replace(/ñ/g, '\u0001')).replace(/\u0001/g, 'ñ').replace(/[^a-z0-9ñ]/g, '');
+const stripArticle = s => s.replace(/^(el|la|los|las|un|una)\s+/i, '');
+function esPronHTML(p) {      // 'la es·ta·CIÓN' -> stressed syllable highlighted, dots kept light
+  return String(p).split(' ').map(word => word.split('·').map(sy => sy !== sy.toLowerCase() ? `<b class="st">${esc(sy.toLowerCase())}</b>` : esc(sy)).join('<i class="dot">·</i>')).join(' ');
+}
+function esStressVariants(p, n = 3) {
+  const words = p.split(' '); let k = -1, best = 0;
+  words.forEach((wd, i) => { const c = wd.split('·').length; if (c > best) { best = c; k = i; } });
+  if (best < 2) return [];
+  const syl = words[k].split('·').map(x => x.toLowerCase()), out = [];
+  const curIdx = words[k].split('·').findIndex(x => x !== x.toLowerCase());
+  for (let i = 0; i < syl.length; i++) if (i !== curIdx) { const ws = words.slice(); ws[k] = syl.map((x, j) => j === i ? x.toUpperCase() : x).join('·'); out.push(ws.join(' ')); }
+  return shuffle(out).slice(0, n);
+}
+function esNotes(w) {
+  const t = w.hanzi.toLowerCase(), notes = [], p = w.pinyin, words = p.split(' ');
+  const main = words.reduce((a, b) => b.split('·').length > a.split('·').length ? b : a, words[0]);
+  const parts = main.split('·');
+  if (parts.length > 1) {
+    const i = parts.findIndex(x => x !== x.toLowerCase()), stressed = parts[i].toLowerCase();
+    const word = stripArticle(t).split(' ').find(x => x.replace(/[^\p{L}]/gu, '').length >= parts.join('').length - 1) || stripArticle(t);
+    const accent = /[áéíóú]/.test(word);
+    notes.push(`Stress on <b class="st">${esc(stressed)}</b>${accent ? ' — the written accent mark tells you so.' : (i === parts.length - 1 ? ' — the word ends in a consonant (not n or s), so the last syllable is stressed.' : ' — it ends in a vowel, n or s, so the second-to-last syllable is stressed.')}`);
+  } else notes.push('One syllable: just say it clearly, with a pure vowel.');
+  if (/^el /.test(t) && /a$/.test(t)) notes.push('Uses <b>el</b> although it ends in -a: learn the article with the word.');
+  else if (/^el /.test(t)) notes.push('Masculine noun: <b>el</b> / plural <b>los</b>.');
+  else if (/^la /.test(t)) notes.push('Feminine noun: <b>la</b> / plural <b>las</b>.');
+  else if (/^los |^las /.test(t)) notes.push('Plural noun.');
+  const rules = [[/h/, '<b>h</b> is silent.'], [/j|g[eéií]/, '<b>j</b> (and g before e/i) is a breathy throat sound, like Scottish “loch”.'], [/ll/, '<b>ll</b> sounds like the y in “yes”.'], [/ñ/, '<b>ñ</b> = “ny”, as in canyon.'],
+    [/rr|(^|\s)r/, '<b>rr</b> (or r at the start of a word) is rolled.'], [/[aeiouáéíóú]r[aeiouáéíóú]/, 'A single <b>r</b> between vowels is one quick tap of the tongue.'], [/z|c[eéií]/, '<b>z</b> and <b>c</b> before e/i: “th” in Spain, “s” in Latin America.'],
+    [/qu|gu[eéií]/, 'In <b>que/qui</b> and <b>gue/gui</b> the u is silent.'], [/v/, '<b>v</b> sounds exactly like b.'], [/[aeiouáéíóú]d[aeiouáéíóú]/, '<b>d</b> between vowels is soft, like “th” in “this”.'], [/ü/, '<b>ü</b>: pronounce the u.']];
+  for (const [rx, msg] of rules) if (rx.test(stripArticle(t))) notes.push(msg);
+  return notes.slice(0, 5);
+}
+function esTokenize(s) { return (String(s).match(/[¿¡«(]|[^\s¿¡?!.,;:«»()…]+|[?!.,;:»)…]/g) || []); }
+function esJoin(toks) { return toks.join(' ').replace(/\s+([?!.,;:»)…])/g, '$1').replace(/([¿¡«(])\s+/g, '$1'); }
+
+// ------------------------------------------------------------------ language profile
+const PROFILES = {
+  zh: {
+    lang: 'zh', teacherChar: 'lin', seal: '林', brand: ['Lin Laoshi', 'Chinese Immersion'], teacherName: ['林老师', 'Lín lǎoshī · your teacher'],
+    pronHTML: pyHTML, notes: toneNotes, pronVariants: toneVariants, norm: normPy, isWordTok: t => [...t].some(isCJK),
+    tokenize: seg => seg.split(' '), join: toks => toks.join(''), display: seg => seg.replace(/ /g, ''), key: s => [...s].filter(isCJK).join('') || normPy(s),
+    level: n => 'HSK ' + n, pronName: 'Pinyin', notesTitle: 'Pronunciation & tones', pronQ: 'Which tones are correct?', typeQ: 'How do you say it? Type the pinyin', typeHint: 'type the pinyin (tones optional)…',
+    typeCheck: (v, w) => normPy(v) === normPy(w.pinyin) || v.trim() === w.hanzi, toneSkill: 'Tones', watermark: '每日四词', strokes: true,
+    hello: hr => hr < 5 ? '夜深了' : hr < 12 ? '早上好' : hr < 18 ? '下午好' : '晚上好', comma: '，', hi: n => `你好，${n}！`,
+  },
+  es: {
+    lang: 'es', teacherChar: 'paco', seal: 'Ñ', brand: ['Maestro Paco', 'Spanish Immersion'], teacherName: ['Maestro Paco', 'the matador of verbs'],
+    pronHTML: esPronHTML, notes: esNotes, pronVariants: (p, n) => esStressVariants(p, n), norm: normEs, isWordTok: t => /[\p{L}\d]/u.test(t),
+    tokenize: esTokenize, join: esJoin, display: seg => seg, key: normEs,
+    level: n => ({ 1: 'A1', 2: 'A2', 3: 'B1', 4: 'B2' })[n] || 'A' + n, pronName: 'Pronunciation', notesTitle: 'Pronunciation & stress', pronQ: 'Where does the stress fall?', typeQ: 'How do you say it? Type it in Spanish', typeHint: 'type it in Spanish (accents optional)…',
+    typeCheck: (v, w) => normEs(v) === normEs(w.hanzi) || normEs(v) === normEs(stripArticle(w.hanzi)), toneSkill: 'Stress', watermark: 'Cuatro palabras', strokes: false,
+    hello: hr => hr < 5 ? 'Buenas noches' : hr < 12 ? 'Buenos días' : hr < 20 ? 'Buenas tardes' : 'Buenas noches', comma: ', ', hi: n => `¡Hola, ${n}!`,
+  },
+};
+export const L = { ...PROFILES.zh };
+export const tz = (zh, es) => L.lang === 'es' ? es : zh;
+export const wTokens = w => w.ex_tokens || L.tokenize(w.ex_seg);
+
 // ------------------------------------------------------------------ audio
 let ctx, analyser, srcNode, sfxOn = () => S.settings.sfx !== false;
 const player = new Audio(); player.preload = 'auto';
@@ -96,7 +158,7 @@ const buf = new Uint8Array(512);
     avatar.setTalk(Math.min(1, Math.sqrt(s / buf.length) * 5.5));
   } else avatar.setTalk(0);
 })();
-export const audioUrl = (text, slow, voice) => `/api/tts?text=${encodeURIComponent(text)}&slow=${slow ? 1 : 0}` + (voice ? `&voice=${voice}` : '');
+export const audioUrl = (text, slow, voice) => `/api/tts?text=${encodeURIComponent(text)}&slow=${slow ? 1 : 0}&lang=${S.lang || 'zh'}` + (voice ? `&voice=${voice}` : '');
 export function stopAudio() { playToken++; player.pause(); if (playingBtn) { playingBtn.classList.remove('playing'); playingBtn = null; } }
 export function play(text, { slow = false, voice = null, btn = null, lip = true, rate = 1, url = null } = {}) {
   stopAudio(); ensureCtx();
@@ -131,23 +193,28 @@ export function sfx(name) {
 }
 
 // ------------------------------------------------------------------ teacher
-let lastSaid = '';
+let lastSaid = '', lastRaw = '';
 const zhPart = s => (s.match(/[一-鿿][一-鿿，。！？、\s]*/g) || []).join('').trim();
+// {braces} mark the target-language part of a teacher line: it is highlighted and it is what gets spoken.
+const targetPart = s => { const b = [...s.matchAll(/\{([^}]*)\}/g)].map(m => m[1]); return b.length ? b.join(' ') : (S.lang === 'es' ? '' : zhPart(s)); };
 export const teacher = {
   line(key) { const l = S.teacher?.lines?.[key]; return l ? pick(l) : key; },
   say(text, { mood = null, ms = 3200, speak = true } = {}) {
     if (S.teacher?.lines?.[text]) text = pick(S.teacher.lines[text]);
     text = text.replace('{name}', S.settings.name || '');
-    lastSaid = text;
+    lastRaw = text; lastSaid = text.replace(/[{}]/g, '');
     const b = $('#bubble'), bt = $('#bubble-text');
-    bt.innerHTML = esc(text).replace(/([一-鿿][一-鿿，。！？、…]*)/g, '<span class="z">$1</span>');
+    const shown = text.replace(/[{}]/g, '');
+    bt.innerHTML = /\{/.test(text) ? esc(text).replace(/\{([^}]*)\}/g, '<span class="z">$1</span>') : esc(text).replace(/([一-鿿][一-鿿，。！？、…]*)/g, '<span class="z">$1</span>');
+    text = shown;
     b.classList.remove('pop'); void b.offsetWidth; b.classList.add('pop');
     if (mood) avatar.set(mood, ms);
-    if (speak && S.settings.speak_banter !== false) { const t = speak === 'zh' ? zhPart(text) : text; if (t) return play(t); }
+    const raw = lastRaw;
+    if (speak && S.settings.speak_banter !== false) { const t = speak === 'zh' || speak === 'target' || S.lang === 'es' ? targetPart(raw) : text; if (t) return play(t); }
     return Promise.resolve();
   },
   mood(m, ms = 2600) { avatar.set(m, ms); },
-  replay() { if (lastSaid) play(lastSaid); },
+  replay() { const t = S.lang === 'es' ? targetPart(lastRaw) : lastSaid; if (t) play(t); },
 };
 
 // ------------------------------------------------------------------ UI bits
@@ -187,8 +254,8 @@ export function ring(pct, label, sub, { light = false, color = null } = {}) {
   return h('div', { class: 'ring' + (light ? ' light' : ''), style: { '--p': pct, '--c': color || 'var(--red)', position: 'relative' } }, h('div', {}, h('span', {}, label), sub ? h('small', {}, sub) : null));
 }
 export function wordSentence(w, { mark = true } = {}) {
-  const hz = mark ? esc(w.example).replace(esc(w.hanzi), `<mark>${esc(w.hanzi)}</mark>`) : esc(w.example);
-  return h('div', { class: 'sentence' }, playBtn(w.example), h('div', { class: 'grow' }, h('div', { class: 'hz', html: hz }), h('div', { class: 'py', html: pyHTML(w.ex_pinyin) }), h('div', { class: 'en' }, w.ex_english)));
+  const tg = esc(w.ex_target || w.hanzi), hz = mark ? esc(w.example).replace(tg, `<mark>${tg}</mark>`) : esc(w.example);
+  return h('div', { class: 'sentence' }, playBtn(w.example), h('div', { class: 'grow' }, h('div', { class: 'hz', html: hz }), w.ex_pinyin ? h('div', { class: 'py', html: pyHTML(w.ex_pinyin) }) : null, h('div', { class: 'en' }, w.ex_english)));
 }
 export function statusOf(w) { const c = w.card; if (!c) return 'new'; if (c.leech) return 'leech'; return c.status; }
 export function fmtDate(d) { if (!d) return '—'; const t = S.stats.today; if (d <= t) return 'due now'; const n = Math.round((new Date(d) - new Date(t)) / 864e5); return n === 1 ? 'tomorrow' : `in ${n} days`; }
@@ -203,6 +270,8 @@ export async function refresh() {
 export async function reloadWords() { const b = await api.get('/api/bootstrap'); applyBootstrap(b); }
 export function applyBootstrap(b) {
   Object.assign(S, b); S.by = {}; for (const w of S.words) S.by[w.hanzi] = w;
+  if (b.lang && L.lang !== b.lang) Object.assign(L, PROFILES[b.lang]);
+  document.body.dataset.lang = S.lang || 'zh';
   document.dispatchEvent(new CustomEvent('lin:refresh'));
 }
 export async function logEvent(kind, value = '', xp = 0) {

@@ -28,3 +28,31 @@ export const ICONS = {
   // Abacus: rods and beads, doubling as sliders
   settings: svg('<rect x="3.8" y="4" width="16.4" height="16" rx="2"/><path d="M3.8 8.4h16.4M3.8 12h16.4M3.8 15.6h16.4"/><ellipse class="a" cx="8.2" cy="8.4" rx="2.2" ry="1.45"/><ellipse class="a" cx="15.4" cy="12" rx="2.2" ry="1.45"/><ellipse class="a" cx="10.6" cy="15.6" rx="2.2" ry="1.45"/>'),
 };
+
+// Maestro Paco's set: Spanish motifs, same grid and line weight as Lin's.
+export const ICONS_ES = {
+  // Whitewashed Andalusian house with an arched door
+  dashboard: svg('<path d="M3.2 10.4L12 4.4l8.8 6"/><path d="M5.6 9v11h12.8V9M4 20h16"/><path class="a" d="M10 20v-3.8a2 2 0 0 1 4 0V20z"/><path d="M7.8 13.6v-1a1 1 0 0 1 2 0v1"/>'),
+  // Mediterranean sun over the sea
+  daily: ICONS.daily,
+  // Open book with a ribbon bookmark
+  vocab: svg('<path d="M12 6.6C10 5 7 4.6 4 5.1v13.2c3-.5 6 0 8 1.5 2-1.5 5-2 8-1.5V5.1c-3-.5-6-.1-8 1.5z"/><path d="M12 6.6v13.2"/><path class="a" d="M15.6 4.4v5.4l1.3-1.1 1.3 1.1V4.6z"/>'),
+  // Speech bubble with an opening exclamation mark
+  phrases: svg('<path d="M4 6.6A2.6 2.6 0 0 1 6.6 4h10.8A2.6 2.6 0 0 1 20 6.6v6.8a2.6 2.6 0 0 1-2.6 2.6H11l-4.4 4v-4A2.6 2.6 0 0 1 4 13.4z"/><circle class="a" cx="12" cy="7.6" r="1.15"/><path class="as" d="M12 10.4v3.4"/>'),
+  // Azulejo tile
+  grammar: svg('<rect x="4" y="4" width="16" height="16" rx="1.2"/><path d="M12 5.8l6.2 6.2-6.2 6.2L5.8 12z"/><circle class="a" cx="12" cy="12" r="2.3"/><path d="M4 7.4A3.4 3.4 0 0 0 7.4 4M16.6 4A3.4 3.4 0 0 0 20 7.4M20 16.6a3.4 3.4 0 0 0-3.4 3.4M7.4 20A3.4 3.4 0 0 0 4 16.6"/>'),
+  // A verb stem branching into its endings
+  writing: svg('<path d="M3.6 12h6.2"/><path d="M9.8 12c3.2 0 3.8-5 7-5M9.8 12h7M9.8 12c3.2 0 3.8 5 7 5"/><circle class="a" cx="18.6" cy="7" r="1.7"/><circle class="a" cx="18.6" cy="12" r="1.7"/><circle class="a" cx="18.6" cy="17" r="1.7"/>'),
+  // Glass of wine: where conversations happen
+  conversation: svg('<path d="M7.4 3.8h9.2c0 4.7-1.9 7.8-4.6 7.8S7.4 8.5 7.4 3.8z"/><path class="a" d="M7.8 6.4h8.4c-.4 2.6-1.8 4.3-4.2 4.3s-3.8-1.7-4.2-4.3z"/><path d="M12 11.6V19.6M8.6 20.4h6.8"/>'),
+  // The letter ñ
+  pronunciation: svg('<path d="M7 20.2v-7a5 5 0 0 1 10 0v7"/><path class="as" d="M7 6.6c1.3-1.5 2.7-1.5 4-.6s2.7.9 4-.6"/>'),
+  // Spanish guitar
+  listening: svg('<circle cx="9.4" cy="14.6" r="5.6"/><circle class="a" cx="9.4" cy="14.6" r="1.7"/><path d="M13.4 10.6l6.2-6.2"/><path d="M18.2 3.4l2.4 2.4"/>'),
+  // Spanish playing card, the coin suit (oros)
+  games: svg('<rect x="5.8" y="3.4" width="12.4" height="17.2" rx="2.4"/><circle class="a" cx="12" cy="12" r="3.3"/><path d="M8.4 6.4h1.6M14 17.6h1.6"/>'),
+  // Rosette with ribbons
+  progress: svg('<circle cx="12" cy="9.4" r="5.3"/><circle class="a" cx="12" cy="9.4" r="2.4"/><path d="M9.2 14.1L8 20.8l4-2 4 2-1.2-6.7"/>'),
+  // Old iron key
+  settings: svg('<circle cx="7.8" cy="12" r="3.8"/><circle class="a" cx="7.8" cy="12" r="1.4"/><path d="M11.6 12h8.8M17.4 12v3M20.2 12v2.2"/>'),
+};

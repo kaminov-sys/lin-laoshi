@@ -64,7 +64,18 @@ def ollama_chat(messages, mode):
     cards = core.card_rows()
     known = [h for h in cards][:400]
     lvl = core.stats()["hsk_level"]
-    system = (
+    if core.cur_lang() == "es":
+        system = (
+            "You are Maestro Paco, an enthusiastic, theatrical Spanish teacher from Seville who talks like a proud matador "
+            "(¡olé!, bullfighting metaphors) while chatting with your student %s. The student is around CEFR %s and knows these words: %s. "
+            "Speak simple Spanish (Spain) using mostly those words; keep it to one or two short sentences and always end with a question. "
+            "If the student's last message has Spanish mistakes, correct it. If they write in English, help them say it in Spanish. "
+            'Reply ONLY with JSON: {"zh": "your reply in Spanish", "en": "English translation of your reply", '
+            '"correction": "corrected version of the student’s Spanish, or empty string if it was fine or not Spanish", '
+            '"note": "one short teaching tip in English, can be playful, or empty"}'
+            % (s["name"] or "the student", core.LANG_INFO["es"]["levels"].get(lvl, "A1"), ", ".join(known) or "(almost none yet)"))
+    else:
+        system = (
         "You are 林老师 (Teacher Lin), a friendly but demanding, witty Mandarin teacher talking with your student %s. "
         "The student is around HSK %d and knows these words: %s. "
         "Speak simple Mandarin using mostly those words; keep your Chinese to one or two short sentences. "
@@ -77,7 +88,7 @@ def ollama_chat(messages, mode):
     if mode == "correct":
         system += " The student explicitly wants their sentence corrected: be precise in 'correction' and explain why in 'note'."
     if mode == "translate":
-        system += " The student wants a translation: put the Chinese translation in 'zh' and the English meaning in 'en'."
+        system += " The student wants a translation: put the %s translation in 'zh' and the English meaning in 'en'." % core.LANG_INFO[core.cur_lang()]["name"]
     body = {"model": st["model"], "stream": False, "format": "json",
             "messages": [{"role": "system", "content": system}] + messages[-12:], "options": {"temperature": 0.6}}
     req = urllib.request.Request(OLLAMA + "/api/chat", data=json.dumps(body).encode(), headers={"Content-Type": "application/json"})
@@ -89,7 +100,7 @@ def ollama_chat(messages, mode):
         except Exception:
             out = {"zh": content, "en": "", "correction": "", "note": ""}
         out = {k: str(out.get(k) or "") for k in ("zh", "en", "correction", "note")}
-        out["pinyin"] = speech.to_pinyin(out["zh"]) if out["zh"] else ""
+        out["pinyin"] = speech.to_pinyin(out["zh"]) if out["zh"] and core.cur_lang() == "zh" else ""
         out["model"] = st["model"]
         return out
     except Exception as e:
@@ -102,14 +113,14 @@ def api_get(path, qs):
         return {"ok": True, "app": "lin-laoshi"}
     if path == "/api/bootstrap":
         b = core.bootstrap()
-        b["voices"] = speech.VOICES
+        b["voices"] = speech.voices_for(core.cur_lang())
         b["window"] = get_ctl().state()
         b["stt"] = speech.stt_status()
         b["system"] = {"site_block": winsys.site_block_active()}
         return b
     if path == "/api/poll":
         return {"events": get_ctl().pop_events(), "window": get_ctl().state(), "level": speech.rec_level(),
-                "today": core.today()}
+                "today": core.today(), "lock_needed": core.lock_needed()}
     if path == "/api/stats":
         return {"stats": core.stats(), "day": core.public_day(core.day_state())}
     if path == "/api/rec/level":
@@ -121,7 +132,7 @@ def api_get(path, qs):
     if path == "/api/chat/status":
         return ollama_status()
     if path == "/api/dict":
-        return speech.lookup(qs.get("q", [""])[0])
+        return speech.lookup(qs.get("q", [""])[0], core.cur_lang())
     if path == "/api/pitch":
         return {"pitch": speech.reference_contour(qs.get("text", [""])[0], qs.get("slow", ["1"])[0] == "1")}
     if path == "/api/system":
@@ -138,14 +149,14 @@ def api_post(path, d):
         return r
     if path == "/api/day/stage":
         r = core.complete_stage(d.get("stage"), d.get("data"))
-        if r.get("day_complete"):
+        if r.get("day_complete") and not core.lock_needed():
             c.unlock()
             if winsys.site_block_active():
                 threading.Thread(target=winsys.set_site_block, args=(False,), daemon=True).start()
         return r
     if path == "/api/introduce":
         for hz in d.get("hanzi", [])[:8]:
-            if hz in core.BY_HANZI:
+            if hz in core.by_term():
                 core.introduce(hz)
         core.add_event("bonus_words", len(d.get("hanzi", [])))
         return {"ok": True, "unlocked": core.check_achievements()}
@@ -192,12 +203,10 @@ def api_post(path, d):
     if path == "/api/window":
         a = d.get("action")
         if a == "lock":
-            st = core.public_day(core.day_state())
-            if core.get_settings()["commitment"] and not st["completed"] and not st["skipped"]:
+            if core.lock_needed():
                 c.lock()
         elif a == "unlock":
-            st = core.public_day(core.day_state())
-            if st["completed"] or st["skipped"] or not core.get_settings()["commitment"]:
+            if not core.lock_needed():
                 c.unlock()
         elif a == "pause":
             st = core.day_state()
@@ -207,8 +216,7 @@ def api_post(path, d):
             core.save_day(st)
             c.pause(5)
         elif a == "quit":
-            st = core.public_day(core.day_state())
-            if c.locked and not (st["completed"] or st["skipped"]):
+            if c.locked and core.lock_needed():
                 return {"ok": False, "error": "locked"}
             c.quit()
         elif a == "fullscreen":
@@ -223,7 +231,7 @@ def api_post(path, d):
         except Exception as e:
             return {"ok": False, "error": repr(e)}
     if path == "/api/rec/stop":
-        r = speech.analyse_recording(d.get("expected", ""))
+        r = speech.analyse_recording(d.get("expected", ""), core.cur_lang())
         core.add_event("speak", d.get("expected", ""))
         if r.get("verdict") == "good":
             core.add_event("speak_good", d.get("expected", ""))
@@ -255,6 +263,12 @@ class Handler(BaseHTTPRequestHandler):
         if origin and urllib.parse.urlparse(origin).hostname not in ("127.0.0.1", "localhost"):
             return False
         return True
+
+    def _set_lang(self, qs):
+        lang = self.headers.get("X-Lang") or (qs.get("lang") or [None])[0]
+        if lang not in core.LANGS:
+            lang = core.raw_settings().get("last_lang", "zh")
+        core.set_lang(lang)
 
     def _send(self, code, body, ctype="application/json", extra=None):
         if isinstance(body, (dict, list)):
@@ -294,9 +308,10 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(403, b"forbidden", "text/plain")
         u = urllib.parse.urlparse(self.path)
         path, qs = u.path, urllib.parse.parse_qs(u.query)
+        self._set_lang(qs)
         try:
             if path == "/api/tts":
-                p = speech.tts(qs.get("text", [""])[0], qs.get("voice", [None])[0], qs.get("slow", ["0"])[0] == "1")
+                p = speech.tts(qs.get("text", [""])[0], qs.get("voice", [None])[0], qs.get("slow", ["0"])[0] == "1", core.cur_lang())
                 if not p:
                     return self._send(503, {"error": "Voice unavailable (offline and not cached)"})
                 return self._file(p, cache=True)
@@ -319,6 +334,7 @@ class Handler(BaseHTTPRequestHandler):
         if not self._ok_origin():
             return self._send(403, b"forbidden", "text/plain")
         try:
+            self._set_lang(urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query))
             n = int(self.headers.get("Content-Length") or 0)
             d = json.loads(self.rfile.read(n) or b"{}") if n else {}
             r = api_post(urllib.parse.urlparse(self.path).path, d)

@@ -1,5 +1,5 @@
 // The daily session: review -> discovery -> recognition -> pronunciation -> application -> exam -> mistakes.
-import { S, h, $, api, W, teacher, avatar, sfx, play, playBtn, pyHTML, toneNotes, wordSentence, confetti, celebrateUnlocks, reloadWords, modal, toast, sleep, shuffle, pick, stopAudio } from './lib.js';
+import { S, h, $, api, W, teacher, avatar, sfx, play, playBtn, wordSentence, confetti, celebrateUnlocks, reloadWords, modal, toast, sleep, shuffle, pick, stopAudio, L, wTokens, tz } from './lib.js';
 import { runExercises, mixFor, build, adaptiveType, speakWidget } from './exercises.js';
 
 const STAGES = [['review', '🔁', 'Review'], ['discovery', '🌱', 'Discover'], ['recognition', '👂', 'Recognise'], ['pronunciation', '🎙️', 'Speak'], ['application', '🧩', 'Apply'], ['exam', '📝', 'Exam'], ['mistakes', '🩹', 'Fix']];
@@ -19,14 +19,14 @@ export function dailyView(el) {
     const d = S.day;
     if (d.completed) return doneScreen(false);
     const started = Object.entries(d.flags).some(([k, v]) => v && k !== 'review') && d.new.length > 0 || !!(d.flags.review && d.review.length);
-    set(head(`每日一课 · ${new Date().toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })}`, started ? 'Let’s pick up where you stopped.' : 'Today’s lesson',
+    set(head(`${tz('每日一课', 'Lección del día')} · ${new Date().toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })}`, started ? 'Let’s pick up where you stopped.' : 'Today’s lesson',
       d.new.length ? `${d.new.length} new words${d.review.length ? `, after a review of ${d.review.length} earlier one${d.review.length === 1 ? '' : 's'}` : ''}. About ${10 + d.review.length}–${15 + d.review.length * 2} minutes.` : 'You have learned every word in the current curriculum — today is a pure review day.'),
       h('div', { class: 'card' }, stepper(),
         h('div', { class: 'row', style: { justifyContent: 'center', gap: '14px', margin: '10px 0 22px' } }, d.new.map((hz, i) => h('div', { class: 'card flat center', style: { width: '130px', padding: '16px 8px' } },
           h('div', { style: { fontSize: '30px' } }, d.flags.discovery ? W(hz).emoji : '❔'), h('div', { class: 'zh', style: { fontSize: '30px' } }, d.flags.discovery ? hz : '？'), h('div', { class: 'small muted' }, d.flags.discovery ? W(hz).english : `new word ${i + 1}`)))),
-        h('div', { class: 'center' }, h('button', { class: 'btn red lg', onclick: () => { sfx('click'); runStage(); } }, started ? 'Continue the lesson' : '开始 · Start'))),
+        h('div', { class: 'center' }, h('button', { class: 'btn red lg', onclick: () => { sfx('click'); runStage(); } }, started ? 'Continue the lesson' : tz('开始 · Start', '¡Vamos! · Start')))),
       d.skipped ? h('div', { class: 'notice mt' }, 'Today was marked as skipped — but you can still finish the lesson and save the day.') : null);
-    teacher.say(started ? '我们继续。Let’s continue — you were doing fine.' : (S.stats.yesterday_missed ? 'greet_streak_lost' : `你好，${S.settings.name}！Ready? ${d.new.length || 'No'} new words today. I’ll go easy on you. …No, I won’t.`), { mood: 'happy' });
+    teacher.say(started ? tz('我们继续。Let’s continue — you were doing fine.', '{¡Seguimos!} Back into the ring — you were doing fine.') : (S.stats.yesterday_missed ? 'greet_streak_lost' : `{${L.hi(S.settings.name)}} Ready? ${d.new.length || 'No'} new words today. I’ll go easy on you. …No, I won’t.`), { mood: 'happy' });
   }
 
   async function runStage() {
@@ -65,10 +65,10 @@ export function dailyView(el) {
       set(h('div', { class: 'ex-wrap' },
         h('div', { class: 'ex-top' }, h('div', { class: 'stage' }, `Discovery · new word ${i + 1} of ${ws.length}`), h('div', { class: 'bar' }, h('i', { style: { width: (100 * i / ws.length) + '%' } }))),
         h('div', { class: 'card ex-body' },
-          h('div', { class: 'bigword' }, h('div', { class: 'illus' }, w.emoji), h('div', { class: 'hz', title: 'Click to see the stroke order', onclick: () => strokeModal(w.hanzi) }, w.hanzi), h('div', { class: 'py', html: pyHTML(w.pinyin) }), h('div', { class: 'en' }, w.english),
-            h('div', { class: 'row', style: { justifyContent: 'center', margin: '14px 0 4px' } }, b1, b2, h('span', { class: 'chip indigo' }, 'HSK ' + w.hsk), h('span', { class: 'chip' }, S.categories[w.category].emoji + ' ' + S.categories[w.category].title))),
+          h('div', { class: 'bigword' }, h('div', { class: 'illus' }, w.emoji), h('div', { class: 'hz', title: L.strokes ? 'Click to see the stroke order' : '', onclick: () => L.strokes && strokeModal(w.hanzi) }, w.hanzi), h('div', { class: 'py', html: L.pronHTML(w.pinyin) }), h('div', { class: 'en' }, w.english),
+            h('div', { class: 'row', style: { justifyContent: 'center', margin: '14px 0 4px' } }, b1, b2, h('span', { class: 'chip indigo' }, L.level(w.hsk)), h('span', { class: 'chip' }, S.categories[w.category].emoji + ' ' + S.categories[w.category].title))),
           h('div', { class: 'col mt' },
-            h('div', { class: 'tonebox' }, h('div', { style: { fontSize: '20px' } }, '🎵'), h('div', {}, h('b', {}, 'Pronunciation & tones'), h('ul', { html: toneNotes(w).map(n => `<li>${n}</li>`).join('') }))),
+            h('div', { class: 'tonebox' }, h('div', { style: { fontSize: '20px' } }, '🎵'), h('div', {}, h('b', {}, L.notesTitle), h('ul', { html: L.notes(w).map(n => `<li>${n}</li>`).join('') }))),
             wordSentence(w),
             h('div', { class: 'row' }, h('button', { class: 'btn ghost sm', onclick: e => { e.currentTarget.remove(); const sw = speakWidget(w.hanzi, w.pinyin, { english: w.english }); widget = sw; sayBox.append(h('div', { class: 'card flat mt' }, sw)); } }, '🎙️ Repeat after me'),
               h('span', { class: 'grow' }), h('button', { class: 'btn ghost sm', onclick: () => knownCheck(w) }, 'I already know this word'))), sayBox),
@@ -89,9 +89,9 @@ export function dailyView(el) {
     const recap = () => {
       const ws = words();
       set(head('Discovery complete', 'Your four words for today', 'Tap each one more time. Then we find out what your memory is made of.'),
-        h('div', { class: 'grid g4' }, ws.map(w => h('div', { class: 'card click wcard', onclick: () => play(w.hanzi) }, h('div', { class: 'em' }, w.emoji), h('div', { class: 'hz' }, w.hanzi), h('div', { class: 'py', html: pyHTML(w.pinyin) }), h('div', { class: 'en' }, w.english)))),
+        h('div', { class: 'grid g4' }, ws.map(w => h('div', { class: 'card click wcard', onclick: () => play(w.hanzi) }, h('div', { class: 'em' }, w.emoji), h('div', { class: 'hz' }, w.hanzi), h('div', { class: 'py', html: L.pronHTML(w.pinyin) }), h('div', { class: 'en' }, w.english)))),
         h('div', { class: 'center mt-lg' }, h('button', { class: 'btn red lg', onclick: async e => { e.currentTarget.disabled = true; await complete('discovery', {}); runStage(); } }, 'Test me →')));
-      teacher.say('好！Four new words. Now let’s see how many survive the next five minutes.', { mood: 'smirk' });
+      teacher.say(tz('好！Four new words. Now let’s see how many survive the next five minutes.', '{¡Muy bien!} Four new words. Now let’s see how many survive the next five minutes.'), { mood: 'smirk' });
     };
     card();
   }
@@ -144,17 +144,17 @@ export function dailyView(el) {
       const r = await complete('exam', { score, wrong: res.wrong });
       if (r.passed) {
         sfx('win'); confetti(80); avatar.hop(); teacher.say('exam_pass', { mood: 'joy' });
-        set(h('div', { class: 'card celebrate' }, h('div', { class: 'big' }, '通过'), h('h1', {}, `Exam passed — ${score}%`), h('p', { class: 'muted' }, S.day.mistakes.length ? `One last thing: ${S.day.mistakes.length} word${S.day.mistakes.length === 1 ? '' : 's'} gave you trouble today. We fix that now.` : 'A clean run. No mistakes to review.'),
+        set(h('div', { class: 'card celebrate' }, h('div', { class: 'big' }, tz('通过', '¡Aprobado!')), h('h1', {}, `Exam passed — ${score}%`), h('p', { class: 'muted' }, S.day.mistakes.length ? `One last thing: ${S.day.mistakes.length} word${S.day.mistakes.length === 1 ? '' : 's'} gave you trouble today. We fix that now.` : 'A clean run. No mistakes to review.'),
           h('button', { class: 'btn red lg mt', onclick: runStage }, S.day.stage === 'done' || S.day.completed ? 'Finish the day' : 'Review my mistakes →')));
       } else {
         teacher.say('exam_fail', { mood: 'frustrated' });
-        set(h('div', { class: 'card celebrate' }, h('div', { class: 'big', style: { color: 'var(--ink-3)' } }, '再来'), h('h1', {}, `${score}% — you need ${d.pass_score}%`), h('p', { class: 'muted' }, 'The retake focuses on the words you missed: ', h('span', { class: 'zh', style: { fontSize: '20px' } }, res.wrong.join(' · '))),
-          h('div', { class: 'grid g4 mt', style: { textAlign: 'left' } }, res.wrong.map(hz => W(hz)).map(w => h('div', { class: 'card flat wcard click', onclick: () => play(w.hanzi) }, h('div', { class: 'hz' }, w.hanzi), h('div', { class: 'py', html: pyHTML(w.pinyin) }), h('div', { class: 'en' }, w.english)))),
+        set(h('div', { class: 'card celebrate' }, h('div', { class: 'big', style: { color: 'var(--ink-3)' } }, tz('再来', '¡Otra vez!')), h('h1', {}, `${score}% — you need ${d.pass_score}%`), h('p', { class: 'muted' }, 'The retake focuses on the words you missed: ', h('span', { class: 'zh', style: { fontSize: '20px' } }, res.wrong.join(' · '))),
+          h('div', { class: 'grid g4 mt', style: { textAlign: 'left' } }, res.wrong.map(hz => W(hz)).map(w => h('div', { class: 'card flat wcard click', onclick: () => play(w.hanzi) }, h('div', { class: 'hz' }, w.hanzi), h('div', { class: 'py', html: L.pronHTML(w.pinyin) }), h('div', { class: 'en' }, w.english)))),
           h('button', { class: 'btn red lg mt-lg', onclick: runStage }, 'Retake the exam')));
       }
     };
     set(h('div', { class: 'card celebrate' }, h('div', { style: { fontSize: '54px' } }, '📝'), h('h1', {}, retry ? 'Exam retake' : 'Final exam'),
-      h('p', { class: 'muted' }, `${retry ? 'Extra questions on the words you missed. ' : 'Twelve questions, every word, three formats. '}No hints, no pinyin, no second chances inside the exam. You need ${d.pass_score}%.`),
+      h('p', { class: 'muted' }, `${retry ? 'Extra questions on the words you missed. ' : 'Twelve questions, every word, three formats. '}No hints, no second chances inside the exam. You need ${d.pass_score}%.`),
       h('button', { class: 'btn red lg mt', onclick: start }, retry ? 'Start the retake' : 'Start the exam')));
     teacher.say('stage_exam', { mood: 'stern' });
   }
@@ -168,7 +168,7 @@ export function dailyView(el) {
       await complete('mistakes', {}); runStage();
     };
     set(head('Almost free', 'Let’s look at what went wrong', 'These words tripped you up today. Read them, hear them, then prove you have them.'),
-      h('div', { class: 'col' }, ws.map(w => h('div', { class: 'card row' }, h('div', { style: { fontSize: '34px' } }, w.emoji), h('div', { style: { minWidth: '150px' } }, h('div', { class: 'zh', style: { fontSize: '34px', lineHeight: 1.1 } }, w.hanzi), h('div', { class: 'py', html: pyHTML(w.pinyin) }), h('div', { class: 'small muted' }, w.english)), playBtn(w.hanzi), h('div', { class: 'grow' }, wordSentence(w))))),
+      h('div', { class: 'col' }, ws.map(w => h('div', { class: 'card row' }, h('div', { style: { fontSize: '34px' } }, w.emoji), h('div', { style: { minWidth: '150px' } }, h('div', { class: 'zh', style: { fontSize: '34px', lineHeight: 1.1 } }, w.hanzi), h('div', { class: 'py', html: L.pronHTML(w.pinyin) }), h('div', { class: 'small muted' }, w.english)), playBtn(w.hanzi), h('div', { class: 'grow' }, wordSentence(w))))),
       h('div', { class: 'center mt-lg' }, h('button', { class: 'btn red lg', onclick: go }, 'I’m ready')));
     teacher.say('stage_mistakes', { mood: 'thinking' });
   }
@@ -178,8 +178,12 @@ export function dailyView(el) {
     await reloadWords(); const d = S.day, s = S.stats, todayXp = s.week[s.week.length - 1].xp;
     if (fresh) { sfx('win'); confetti(220); avatar.hop(); teacher.say('day_complete', { mood: 'joy', ms: 6000 }); api.post('/api/window', { action: 'unlock' }).then(r => { S.window = r.window; document.dispatchEvent(new CustomEvent('lin:refresh')); }); }
     else teacher.say('greet_done', { mood: 'proud' });
-    set(h('div', { class: 'card celebrate' }, h('div', { class: 'big' }, '完成'), h('h1', {}, fresh ? 'Today’s objectives are complete.' : 'Today is already done.'), h('p', { class: 'muted' }, 'Everything is unlocked. These words come back tomorrow for their first review.'),
-      h('div', { class: 'grid g4 mt' }, d.new.map(W).map(w => h('div', { class: 'card flat wcard click', onclick: () => play(w.hanzi) }, h('div', { class: 'em' }, w.emoji), h('div', { class: 'hz' }, w.hanzi), h('div', { class: 'py', html: pyHTML(w.pinyin) }), h('div', { class: 'en' }, w.english)))),
+    const other = (s.courses || []).find(c => c.lang !== S.lang && c.required && !c.completed && !c.skipped);
+    set(h('div', { class: 'card celebrate' }, h('div', { class: 'big' }, tz('完成', '¡Olé!')), h('h1', {}, fresh ? 'Today’s objectives are complete.' : 'Today is already done.'),
+      h('p', { class: 'muted' }, other ? `${other.name} is still due today — the rest of the app unlocks after that lesson too.` : 'Everything is unlocked. These words come back tomorrow for their first review.'),
+      other ? h('div', { class: 'notice info mt', style: { display: 'flex', alignItems: 'center', gap: '14px', textAlign: 'left' } }, h('div', { class: 'grow' }, h('b', {}, `${other.teacher} is waiting.`), ` Your ${other.name} lesson: ${other.new} new words.`),
+        h('button', { class: 'btn red', onclick: () => window.linSwitch(other.lang, 'daily') }, `Go to ${other.name} →`)) : null,
+      h('div', { class: 'grid g4 mt' }, d.new.map(W).map(w => h('div', { class: 'card flat wcard click', onclick: () => play(w.hanzi) }, h('div', { class: 'em' }, w.emoji), h('div', { class: 'hz' }, w.hanzi), h('div', { class: 'py', html: L.pronHTML(w.pinyin) }), h('div', { class: 'en' }, w.english)))),
       h('div', { class: 'row mt-lg', style: { justifyContent: 'center', gap: '34px' } },
         h('div', { class: 'stat' }, h('div', { class: 'n' }, '🔥 ' + s.streak), h('div', { class: 'l' }, 'day streak')), h('div', { class: 'stat' }, h('div', { class: 'n' }, s.words), h('div', { class: 'l' }, 'words learned')),
         h('div', { class: 'stat' }, h('div', { class: 'n' }, '+' + todayXp), h('div', { class: 'l' }, 'XP today')), h('div', { class: 'stat' }, h('div', { class: 'n' }, d.exam_best + '%'), h('div', { class: 'l' }, 'exam score'))),
