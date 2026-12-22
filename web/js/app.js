@@ -115,7 +115,7 @@ async function poll() {
 
 // ------------------------------------------------------------------ onboarding
 function onboardingView(el) {
-  const st = { name: '', voice: S.settings.voice, commitment: true, time: S.settings.daily_time, reminder: true, startup: false, spanish: true };
+  const st = { name: '', voice: S.settings.voice, commitment: true, time: S.settings.daily_time, reminder: true, startup: false, spanish: false };
   const voices = h('div', { class: 'col', style: { gap: '8px' } });
   const drawVoices = () => voices.replaceChildren(...S.voices.map(v => h('div', { class: 'voice' + (st.voice === v.id ? ' sel' : ''), onclick: () => { st.voice = v.id; drawVoices(); play('你好！我是你的中文老师。我们开始吧！', { voice: v.id }); } },
     h('div', { class: 'icon-btn sm' }, '🔊'), h('div', { class: 'grow' }, h('b', {}, v.name), h('small', {}, `${v.gender} · ${v.style}`)))));
@@ -129,7 +129,7 @@ function onboardingView(el) {
       h('label', { class: 'field' }, 'What should I call you?', name),
       h('div', { class: 'field' }, 'Choose my voice (click to listen — needs internet the first time)', voices),
       h('div', {},
-        h('div', { class: 'setting' }, h('div', { class: 'grow' }, h('b', {}, 'Spanish too, with Maestro Paco'), h('p', {}, 'A second daily course: four Spanish words a day, with its own teacher. Switch courses at the top of the sidebar.')), sw('spanish')),
+        h('div', { class: 'setting' }, h('div', { class: 'grow' }, h('b', {}, 'Make Spanish mandatory too'), h('p', {}, 'Spanish with Maestro Paco is always available as a second course (switch at the top of the sidebar). Turn this on to make Commitment Mode wait for it as well.')), sw('spanish')),
         h('div', { class: 'setting' }, h('div', { class: 'grow' }, h('b', {}, 'Commitment Mode'), h('p', {}, 'Until today’s objectives are done, the lesson stays fullscreen and on top, and the rest of the app is locked. An emergency exit always exists.')), sw('commitment')),
         h('div', { class: 'setting' }, h('div', { class: 'grow' }, h('b', {}, 'Daily lesson time'), h('p', {}, 'Windows will open your lesson automatically at this time if it is not done yet.')), time, sw('reminder')),
         h('div', { class: 'setting' }, h('div', { class: 'grow' }, h('b', {}, 'Open when Windows starts'), h('p', {}, 'Only appears if today’s lesson is still unfinished.')), sw('startup'))),
@@ -145,8 +145,36 @@ function onboardingView(el) {
   teacher.say('welcome', { mood: 'happy' });
 }
 
+// ------------------------------------------------------------------ access password (distributed copies)
+function licenseGate(lic) {
+  return new Promise(resolve => {
+    avatar.mount($('#avatar'), 'lin'); avatar.set('thinking', 0);
+    $('#bubble-text').textContent = 'This copy needs its access password before we can continue.';
+    const inp = h('input', { class: 'input', type: 'password', placeholder: 'Access password', autocomplete: 'off', style: { width: '100%', fontSize: '17px' } });
+    const err = h('div', { class: 'small', style: { color: 'var(--red)', minHeight: '20px' } });
+    const btn = h('button', { class: 'btn red lg', style: { width: '100%' } }, 'Unlock');
+    const go = async () => {
+      if (!inp.value) return; btn.disabled = true;
+      const r = await api.post('/api/license/unlock', { password: inp.value }); btn.disabled = false;
+      if (r.ok) { sfx('win'); ov.remove(); resolve(); return; }
+      inp.value = ''; inp.focus(); sfx('bad'); avatar.set('stern', 2000);
+      err.textContent = r.error === 'wait' ? `Too many attempts — wait ${r.wait} seconds and try again.` : `That is not the right password. ${r.tries_left} attempt${r.tries_left === 1 ? '' : 's'} left before a short pause.`;
+    };
+    btn.onclick = go; inp.addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Enter') go(); });
+    const ov = h('div', { class: 'overlay', style: { background: 'rgba(25,28,39,.86)' } }, h('div', { class: 'modal', style: { width: 'min(440px, 100%)', textAlign: 'center' } },
+      h('div', { class: 'seal', style: { width: '64px', height: '64px', fontSize: '36px', margin: '0 auto 14px' } }, '林'),
+      h('h2', {}, 'Access password'),
+      h('p', { class: 'muted', style: { margin: '8px 0 18px' } }, lic.tampered ? 'The computer’s date was changed, so this copy needs its password again.'
+        : `This copy of Lin & Paco asks for its password every ${lic.period} days. Ask the person who gave you the app.`),
+      h('div', { class: 'col' }, inp, err, btn)));
+    $('#modal-root').append(ov); setTimeout(() => inp.focus(), 50);
+  });
+}
+
 // ------------------------------------------------------------------ boot
 async function boot() {
+  const lic = await api.get('/api/license');
+  if (lic.locked) await licenseGate(lic);
   const b = await api.get('/api/bootstrap'); applyBootstrap(b);
   avatar.mount($('#avatar'), L.teacherChar);
   $('#teacher-name').replaceChildren(h('span', { class: 'zh' }, L.teacherName[0]), h('span', { class: 'sub' }, L.teacherName[1]));

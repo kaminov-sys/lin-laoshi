@@ -34,6 +34,16 @@ If anything ever goes wrong, end `python.exe` / `pythonw.exe` in Task Manager.
 ## Your data
 Everything lives in `C:\Chinese Teacher\data\` — `lin.db` (SQLite: settings, every word's FSRS state, every answer, days, XP, achievements). Back it up by copying that file. Writes are immediate (WAL), so crashes lose at most the current answer. When Spanish was added, the old Chinese-only database was upgraded in place and the original kept as `lin.db.pre-spanish.bak`.
 
+## Install on another computer (USB stick)
+```
+.venv\Scripts\python.exe tools\build_portable.py --password "YOUR-PASSWORD"                   # -> dist\LinPaco (~850 MB)
+.venv\Scripts\python.exe tools\build_portable.py --password "YOUR-PASSWORD" --with-progress   # also carries your learning history
+```
+**Access password:** copies made this way ask for the password 60 days after installation, then every 60 days after each unlock (`--days N` changes the period; `--no-password` builds an unrestricted copy). Moving the clock back also triggers it, and 5 wrong tries cause a 30-second pause. Only a salted hash is stored in the package (`app\license.json`, never committed), so the password can't be read from the files. Your own development copy is never locked. To change the password, rebuild with a new one — computers already installed keep the old password until they are updated from the new package.
+Copy the `dist\LinPaco` folder to a USB stick. On the other PC (Windows 10/11, 64-bit) double-click **Install on this computer.cmd**: it copies the app to `%LOCALAPPDATA%\Programs\LinPaco`, adds desktop and Start-menu shortcuts and opens it — no internet, no admin rights. **Run from USB (no install).cmd** runs it straight from the stick instead. The package carries its own Python, both voice packs, the dictionary and the speech model. `tools\test_portable.py` installs a build into a temp folder and checks it in isolation.
+
+Limitation: on PCs where Windows **Smart App Control** is on, Windows may refuse to load the unsigned speech-recognition engine (`ctranslate2.dll`). The app then says so and keeps working; only automatic pronunciation scoring is missing there.
+
 ## Fresh install (e.g. from GitHub)
 ```
 python -m venv .venv

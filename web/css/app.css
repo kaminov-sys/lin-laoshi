@@ -337,3 +337,6 @@ body[data-lang="es"] #avatar-wrap::after { content: "¡Olé!"; font-family: "Fra
 .verbpick button.active { background: var(--ink); color: #fff; box-shadow: none; }
 .phrase-line .wtok { font: inherit; color: inherit; padding: 0 2px; border-radius: 7px; transition: background .12s; }
 .phrase-line .wtok:hover { background: var(--gold-soft); }
+
+/* teacher column: never squeeze the speech bubble or objectives, let the column scroll instead */
+#teacher > * { flex-shrink: 0; }

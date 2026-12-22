@@ -8,3 +8,9 @@ data/
 
 # Local tooling
 .claude/
+
+# Portable builds (tools\build_portable.py)
+dist/
+
+# Access-password hash, written only into portable builds
+app/license.json

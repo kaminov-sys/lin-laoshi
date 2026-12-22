@@ -5,6 +5,8 @@ A course is a language ('zh' Chinese with Lin Laoshi, 'es' Spanish with Maestro 
 course for a request is held per thread (set by server.py from the X-Lang header)."""
 import contextlib
 import datetime as dt
+import hashlib
+import hmac
 import json
 import math
 import os
@@ -75,7 +77,7 @@ DEFAULTS = {
     "reminder": False, "startup": False, "pass_score": 80, "new_per_day": 4, "sfx": True,
     "onboarded": False, "focus_category": "", "focus_category_es": "", "block_sites": False, "ollama_model": "qwen2.5:3b",
     "speak_banter": True, "max_lock_minutes": 120, "review_cap": 24, "last_lang": "zh",
-    "required_zh": True, "required_es": True,
+    "required_zh": True, "required_es": False, "license_since": None, "license_seen": None,
     "blocked_sites": "youtube.com, facebook.com, instagram.com, tiktok.com, x.com, twitter.com, reddit.com, netflix.com",
 }
 PER_LANG = ("voice", "focus_category")   # stored as key (zh) / key_es (es)
@@ -444,6 +446,60 @@ def required_langs():
     return [l for l in LANGS if s.get("required_" + l, True)]
 
 
+# ------------------------------------------------------------------ access password (distributed copies only)
+# A copy built with tools\build_portable.py --password carries app\license.json (a salted PBKDF2 hash, never the
+# password). Such a copy asks for the password 60 days after installation and again every 60 days after each unlock.
+LICENSE_FILE = os.environ.get("LIN_LICENSE_FILE") or os.path.join(ROOT, "app", "license.json")
+_fails = {"n": 0, "until": 0.0}
+
+
+def _license():
+    try:
+        with open(LICENSE_FILE, encoding="utf-8") as f:
+            lic = json.load(f)
+        return lic if lic.get("hash") and lic.get("salt") else None
+    except Exception:
+        return None
+
+
+def license_state():
+    lic = _license()
+    if not lic:
+        return {"enabled": False, "locked": False}
+    s, t = raw_settings(), today()
+    since, seen = s.get("license_since"), s.get("license_seen")
+    if not since:                                   # first run of this copy = the installation date
+        since = t
+        set_settings({"license_since": t})
+    tampered = bool(seen and t < add_days(seen, -2))  # the clock was moved back to dodge the renewal
+    if not seen or t > seen:
+        set_settings({"license_seen": t})
+    period = int(lic.get("period_days", 60))
+    left = period - days_between(since, t)
+    return {"enabled": True, "locked": tampered or left <= 0, "days_left": max(0, left), "period": period,
+            "tampered": tampered, "renew_on": add_days(since, period)}
+
+
+def license_unlock(password):
+    lic = _license()
+    if not lic:
+        return {"ok": True}
+    now = time.time()
+    if now < _fails["until"]:
+        return {"ok": False, "error": "wait", "wait": int(_fails["until"] - now) + 1}
+    h = hashlib.pbkdf2_hmac("sha256", (password or "").encode("utf-8"), bytes.fromhex(lic["salt"]), int(lic["iterations"])).hex()
+    if hmac.compare_digest(h, lic["hash"]):
+        _fails["n"] = 0
+        set_settings({"license_since": today(), "license_seen": today()})
+        add_event("license_unlock", today())
+        return dict(license_state(), ok=True)
+    _fails["n"] += 1
+    if _fails["n"] >= 5:
+        _fails.update(n=0, until=now + 30)
+        return {"ok": False, "error": "wait", "wait": 30}
+    return {"ok": False, "error": "wrong", "tries_left": 5 - _fails["n"]}
+
+
 def course_status(lang):
     with using(lang):
         st = day_state()
@@ -454,7 +510,7 @@ def course_status(lang):
 def lock_needed():
     """Commitment Mode holds the screen while any required course is neither completed nor skipped today."""
     s = raw_settings()
-    if not (s["onboarded"] and s["commitment"]):
+    if not (s["onboarded"] and s["commitment"]) or license_state()["locked"]:
         return False
     return any(not (c["completed"] or c["skipped"]) for c in (course_status(l) for l in required_langs()))
 

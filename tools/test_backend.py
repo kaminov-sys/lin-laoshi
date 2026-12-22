@@ -128,7 +128,7 @@ check("FSRS lapse shrinks stability + returns tomorrow", sf < s3_ and i_f == 1, 
 
 # ---- Spanish course: independent progress, shared commitment
 core.set_fake_date("2026-01-12")
-core.set_settings({"onboarded": True, "commitment": True})
+core.set_settings({"onboarded": True, "commitment": True, "required_es": True})
 with core.using("es"):
     esd = core.public_day(core.day_state())
     check("es: 4 Spanish words, first in curriculum", esd["new"] == [w["hanzi"] for w in core.words("es")[:4]], esd["new"])

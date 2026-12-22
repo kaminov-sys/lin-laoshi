@@ -111,8 +111,11 @@ def ollama_chat(messages, mode):
 def api_get(path, qs):
     if path == "/api/ping":
         return {"ok": True, "app": "lin-laoshi"}
+    if path == "/api/license":
+        return core.license_state()
     if path == "/api/bootstrap":
         b = core.bootstrap()
+        b["license"] = core.license_state()
         b["voices"] = speech.voices_for(core.cur_lang())
         b["window"] = get_ctl().state()
         b["stt"] = speech.stt_status()
@@ -143,6 +146,8 @@ def api_get(path, qs):
 
 def api_post(path, d):
     c = get_ctl()
+    if path == "/api/license/unlock":
+        return core.license_unlock(d.get("password", ""))
     if path == "/api/answer":
         r = core.record_answer(d.get("hanzi"), bool(d.get("correct")), d.get("ex_type", ""), d.get("ms", 0),
                                d.get("chosen"), d.get("context", "practice"))
@@ -227,9 +232,11 @@ def api_post(path, d):
     if path == "/api/rec/start":
         try:
             speech.rec_start()
-            return {"ok": True}
+            return {"ok": True, "device": speech._rec.get("device")}
+        except speech.NoMicError as e:
+            return {"ok": False, "error": "no_mic", "message": str(e)}
         except Exception as e:
-            return {"ok": False, "error": repr(e)}
+            return {"ok": False, "error": repr(e), "message": "The microphone could not be started: %s" % e}
     if path == "/api/rec/stop":
         r = speech.analyse_recording(d.get("expected", ""), core.cur_lang())
         core.add_event("speak", d.get("expected", ""))
@@ -263,6 +270,11 @@ class Handler(BaseHTTPRequestHandler):
         if origin and urllib.parse.urlparse(origin).hostname not in ("127.0.0.1", "localhost"):
             return False
         return True
+
+    LICENSE_OPEN = {"/api/ping", "/api/license", "/api/license/unlock", "/api/poll", "/api/window"}
+
+    def _license_blocked(self, path):
+        return path.startswith("/api/") and path not in self.LICENSE_OPEN and core.license_state()["locked"]
 
     def _set_lang(self, qs):
         lang = self.headers.get("X-Lang") or (qs.get("lang") or [None])[0]
@@ -309,6 +321,8 @@ class Handler(BaseHTTPRequestHandler):
         u = urllib.parse.urlparse(self.path)
         path, qs = u.path, urllib.parse.parse_qs(u.query)
         self._set_lang(qs)
+        if self._license_blocked(path):
+            return self._send(403, {"error": "license"})
         try:
             if path == "/api/tts":
                 p = speech.tts(qs.get("text", [""])[0], qs.get("voice", [None])[0], qs.get("slow", ["0"])[0] == "1", core.cur_lang())
@@ -335,6 +349,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(403, b"forbidden", "text/plain")
         try:
             self._set_lang(urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query))
+            if self._license_blocked(urllib.parse.urlparse(self.path).path):
+                return self._send(403, {"error": "license"})
             n = int(self.headers.get("Content-Length") or 0)
             d = json.loads(self.rfile.read(n) or b"{}") if n else {}
             r = api_post(urllib.parse.urlparse(self.path).path, d)

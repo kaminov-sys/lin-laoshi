@@ -193,14 +193,14 @@ export function speakWidget(text, pinyin, { onResult = null, english = '' } = {}
       const v = r.verdict; teacher.say(v === 'good' ? 'speak_good' : v === 'tone' ? 'speak_tone' : 'speak_bad', { mood: v === 'good' ? 'joy' : v === 'tone' ? 'thinking' : 'sad', speak: v === 'good' ? 'zh' : false }); sfx(v === 'good' ? 'ok' : 'bad');
       out.append(h('div', { class: 'syls' }, r.detail.map(d => h('div', { class: 'syl ' + d.state }, h('div', { class: 'hz' }, d.hanzi), h('small', {}, d.label || (d.state === 'ok' ? '✓ ' + TN[d.tone] : d.state === 'tone' ? `tone: heard ${TN[d.heard_tone]}, need ${TN[d.tone]}` : d.state === 'wrong' ? `heard “${d.heard_syl || '?'}”` : 'not heard'))))),
         h('div', { class: 'mt small' }, h('b', {}, `Score ${r.score}% `), h('span', { class: 'muted' }, '· I heard: '), h('span', { class: 'zh', style: { fontSize: '18px' } }, r.text || '—'), ' ', h('span', { class: 'muted' }, r.heard_pinyin || '')));
-    } else out.append(h('div', { class: 'notice' }, 'Speech recognition is not available right now, so I cannot score this automatically. Compare your melody with mine below and listen to yourself.'));
+    } else out.append(h('div', { class: 'notice' }, r.stt && r.stt.error && /Smart App Control/.test(r.stt.error) ? r.stt.error : 'Speech recognition is not available right now, so I cannot score this automatically. Compare your melody with mine below and listen to yourself.'));
     const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); svg.setAttribute('class', 'pitch'); out.append(h('div', { class: 'mt' }, svg, h('div', { class: 'legend' }, h('span', {}, h('i', { style: { background: '#2B3A67' } }), 'Teacher’s melody'), h('span', {}, h('i', { style: { background: '#D5402E' } }), 'Your melody'),
       h('button', { class: 'btn ghost sm', onclick: e => play('', { url: '/api/rec/last.wav?t=' + Date.now(), lip: false, btn: e.currentTarget }) }, '▶ Hear yourself'))));
     drawPitch(svg, r.ref_pitch || [], r.pitch || []);
   }
   btn.onclick = async () => {
     if (recording) return stop();
-    stopAudio(); const r = await api.post('/api/rec/start'); if (!r.ok) { hint.textContent = 'Microphone not available: ' + (r.error || ''); return; }
+    stopAudio(); const r = await api.post('/api/rec/start'); if (!r.ok) { hint.textContent = ''; out.replaceChildren(h('div', { class: 'notice bad', style: { textAlign: 'left' } }, h('b', {}, '🎙️ No microphone. '), r.message || r.error || '', h('div', { class: 'small mt' }, 'You can still listen and repeat out loud. In the daily lesson, “I can’t use a microphone right now” lets you continue.'))); avatar.set('surprised', 2500); return; }
     recording = true; btn.classList.add('rec'); btn.textContent = '■'; hint.textContent = 'Recording… click to stop.'; avatar.set('listening', 0);
     lvlTimer = setInterval(async () => { const l = await api.get('/api/rec/level'); btn.style.setProperty('--lvl', 1 + l.level * .5); }, 120);
     setTimeout(() => { if (recording) stop(); }, 9000);

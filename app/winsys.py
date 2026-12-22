@@ -9,12 +9,20 @@ import sys
 import core
 
 ROOT = core.ROOT
-PYW = os.path.join(ROOT, ".venv", "Scripts", "pythonw.exe")
-PY = os.path.join(ROOT, ".venv", "Scripts", "python.exe")
+
+
+def _first(*paths):
+    return next((p for p in paths if os.path.exists(p)), paths[-1])
+
+
+# Portable / installed copies carry their own Python in runtime\; the development copy uses .venv\.
+PYW = _first(os.path.join(ROOT, "runtime", "pythonw.exe"), os.path.join(ROOT, ".venv", "Scripts", "pythonw.exe"))
+PY = _first(os.path.join(ROOT, "runtime", "python.exe"), os.path.join(ROOT, ".venv", "Scripts", "python.exe"))
 MAIN = os.path.join(ROOT, "app", "main.py")
 ICON = os.path.join(ROOT, "web", "img", "lin.ico")
 TASK = "Lin Laoshi Daily Chinese Lesson"
-APPNAME = "Lin Laoshi - Chinese Immersion"
+APPNAME = "Lin & Paco - Language Immersion"
+LEGACY_NAMES = ("Lin Laoshi - Chinese Immersion",)      # shortcuts made by older versions
 NOWIN = 0x08000000
 
 
@@ -32,7 +40,7 @@ def _shortcut(folder_expr, args=""):
         "$w = New-Object -ComObject WScript.Shell; "
         "$p = Join-Path (%s) '%s.lnk'; "
         "$s = $w.CreateShortcut($p); $s.TargetPath = '%s'; $s.Arguments = '\"%s\" %s'; "
-        "$s.WorkingDirectory = '%s'; $s.IconLocation = '%s'; $s.Description = 'Your daily Chinese lesson with Teacher Lin'; $s.Save(); $p"
+        "$s.WorkingDirectory = '%s'; $s.IconLocation = '%s'; $s.Description = 'Daily Chinese and Spanish lessons with Lin and Paco'; $s.Save(); $p"
         % (folder_expr, APPNAME, PYW, MAIN, args, ROOT, ICON))
     return ps(script)
 
@@ -48,11 +56,13 @@ def create_startmenu_shortcut():
 def set_startup(on):
     if on:
         return _shortcut("[Environment]::GetFolderPath('Startup')", "--startup")
-    return ps("$p = Join-Path ([Environment]::GetFolderPath('Startup')) '%s.lnk'; if (Test-Path $p) { Remove-Item $p -Force }" % APPNAME)
+    names = ",".join("'%s.lnk'" % n for n in (APPNAME,) + LEGACY_NAMES)
+    return ps("foreach ($n in @(%s)) { $p = Join-Path ([Environment]::GetFolderPath('Startup')) $n; if (Test-Path $p) { Remove-Item $p -Force } }" % names)
 
 
 def startup_enabled():
-    ok, out = ps("Test-Path (Join-Path ([Environment]::GetFolderPath('Startup')) '%s.lnk')" % APPNAME)
+    names = ",".join("'%s.lnk'" % n for n in (APPNAME,) + LEGACY_NAMES)
+    ok, out = ps("@(%s) | ForEach-Object { Test-Path (Join-Path ([Environment]::GetFolderPath('Startup')) $_) }" % names)
     return ok and "True" in out
 
 

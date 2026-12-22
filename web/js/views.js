@@ -223,9 +223,9 @@ export function settingsView(el) {
   time.onchange = async () => { await save({ daily_time: time.value }); if (swRem.classList.contains('on')) api.post('/api/system', { reminder: time.value }); };
   api.get('/api/system').then(r => { swStartup.classList.toggle('on', r.startup); swRem.classList.toggle('on', !!r.reminder); if (r.reminder) time.value = r.reminder; swBlock.classList.toggle('on', r.site_block); });
   Promise.all([api.get('/api/stt'), api.get('/api/chat/status')]).then(([stt, ol]) => sys.replaceChildren(
-    h('div', {}, stt.mic ? '✅ Microphone detected' : '⚠️ No microphone detected'), h('div', {}, stt.ready ? '✅ Speech recognition ready (Whisper “small”, runs locally, offline)' : stt.loading ? '⏳ Speech recognition model is loading…' : stt.installed ? '⏳ Speech model installed, loads on first use' : '⚠️ Speech model not installed — pronunciation uses pitch comparison only'),
+    h('div', {}, stt.mic ? '✅ Microphone detected' : '⚠️ No microphone detected'), h('div', {}, stt.ready ? '✅ Speech recognition ready (Whisper “small”, runs locally, offline)' : stt.error ? '⚠️ ' + stt.error : stt.loading ? '⏳ Speech recognition model is loading…' : stt.installed ? '⏳ Speech model installed, loads on first use' : '⚠️ Speech model not installed — pronunciation uses pitch comparison only'),
     h('div', {}, ol.running ? (ol.model ? `✅ Local AI chat ready (Ollama · ${ol.model})` : '⚠️ Ollama is running but no model is installed — run “ollama pull qwen2.5:3b”') : 'ℹ️ Free AI conversation is off: Ollama is not installed/running (optional, free). Scripted scenarios work without it.'),
-    h('div', {}, S.window.desktop ? '✅ Running as desktop app' : 'ℹ️ Running in a browser (window controls disabled)'), h('div', { class: 'muted' }, 'Voices: Microsoft Edge neural voices (free, online; cached to disk after first use). Your data: the “data” folder next to the app.')));
+    h('div', {}, S.window.desktop ? '✅ Running as desktop app' : 'ℹ️ Running in a browser (window controls disabled)'), S.license && S.license.enabled ? h('div', {}, `🔑 Access password: asked again on ${S.license.renew_on} (in ${S.license.days_left} days)`) : null, h('div', { class: 'muted' }, 'Voices: Microsoft Edge neural voices (free, online; cached to disk after first use). Your data: the “data” folder next to the app.')));
   el.append(head('设置 · Settings', 'Make it yours'),
     h('div', { class: 'col gap-lg' },
       h('div', { class: 'card' }, h('h3', { class: 'mb' }, 'You & your teacher'), row('Your name', 'How Teacher Lin addresses you.', name), h('div', { class: 'setting', style: { display: 'block' } }, h('b', {}, 'Teacher voice'), h('p', { style: { margin: '2px 0 10px', fontSize: '13px', color: 'var(--ink-3)' } }, 'Click to preview and select.'), voices,
@@ -234,7 +234,7 @@ export function settingsView(el) {
       h('div', { class: 'card' }, h('h3', { class: 'mb' }, 'Courses'),
         locked ? h('div', { class: 'notice mb' }, '🔒 Course requirements are frozen until today’s lessons are finished.') : null,
         row('中文 · Chinese with Lin Laoshi', 'Required every day: Commitment Mode waits for this course too.', sw(s.required_zh, v => save({ required_zh: v }).then(refresh), locked)),
-        row('Español · Spanish with Maestro Paco', 'Required every day: Commitment Mode waits for this course too. Switch it off to keep Spanish as optional practice.', sw(s.required_es, v => save({ required_es: v }).then(refresh), locked))),
+        row('Español · Spanish with Maestro Paco', 'Off: optional practice, never blocks your computer. On: required every day, Commitment Mode waits for it too.', sw(s.required_es, v => save({ required_es: v }).then(refresh), locked))),
       h('div', { class: 'card' }, h('h3', { class: 'mb' }, 'Daily discipline'),
         locked ? h('div', { class: 'notice mb' }, '🔒 Commitment settings are frozen until today’s lesson is finished. Nice try.') : null,
         row('Commitment Mode', 'Fullscreen, always on top, closing blocked and the app locked until the daily objectives are complete. Task Manager and the emergency exit always work.', sw(s.commitment, v => save({ commitment: v }), locked)),

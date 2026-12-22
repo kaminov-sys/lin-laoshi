@@ -263,14 +263,51 @@ def compare_speech_es(expected, heard):
 
 
 # ------------------------------------------------------------------ recording
-_rec = {"stream": None, "chunks": [], "t0": 0}
+_rec = {"stream": None, "chunks": [], "t0": 0, "rate": 16000}
 SR = 16000
+NO_MIC = ("Windows doesn't have a working microphone right now. Connect your headset, or plug a mic into the "
+          "headphone jack, and check Settings › System › Sound › Input. If the laptop's built-in microphone is "
+          "missing from that list, restarting Windows usually brings it back.")
+
+
+class NoMicError(RuntimeError):
+    pass
+
+
+def _refresh_devices():
+    """PortAudio reads the device list once; re-read it so a headset connected after launch is found."""
+    import sounddevice as sd
+    if _rec.get("stream") is None:
+        try:
+            sd._terminate()
+            sd._initialize()
+        except Exception:
+            pass
+
+
+def _pick_input():
+    """Windows' default recording device, or else the first real microphone on a normal (non kernel-streaming) API."""
+    import sounddevice as sd
+    try:
+        d = sd.query_devices(kind="input")
+        if d and d["max_input_channels"] > 0:
+            return None, d
+    except Exception:
+        pass
+    apis = {i: a["name"] for i, a in enumerate(sd.query_hostapis())}
+    for i, d in enumerate(sd.query_devices()):
+        name = d["name"].lower()
+        if (d["max_input_channels"] > 0 and "WDM-KS" not in apis.get(d["hostapi"], "")
+                and not any(x in name for x in ("stereo mix", "what u hear", "loopback"))):
+            return i, d
+    raise NoMicError(NO_MIC)
 
 
 def mic_available():
     try:
-        import sounddevice as sd
-        return sd.query_devices(kind="input") is not None
+        _refresh_devices()
+        _pick_input()
+        return True
     except Exception:
         return False
 
@@ -279,13 +316,22 @@ def rec_start():
     import sounddevice as sd
     rec_cancel()
     _rec["chunks"] = []
+    _refresh_devices()
+    dev, info = _pick_input()
 
     def cb(indata, frames, t, status):
         _rec["chunks"].append(indata.copy())
-    st = sd.InputStream(samplerate=SR, channels=1, dtype="float32", callback=cb)
-    st.start()
-    _rec["stream"] = st
-    _rec["t0"] = time.time()
+    last = None
+    for rate in (SR, int(info.get("default_samplerate") or 48000)):   # some devices only accept their native rate
+        try:
+            st = sd.InputStream(device=dev, samplerate=rate, channels=1, dtype="float32", callback=cb)
+            st.start()
+            break
+        except Exception as e:
+            last = e
+    else:
+        raise NoMicError("The microphone “%s” could not be opened (%s). Another app may be using it exclusively." % (info["name"], last))
+    _rec.update(stream=st, t0=time.time(), rate=rate, device=info["name"])
     return True
 
 
@@ -314,6 +360,10 @@ def rec_stop():
         return np.zeros(0, dtype="float32"), None
     x = np.concatenate(_rec["chunks"]).reshape(-1)
     _rec["chunks"] = []
+    rate = _rec.get("rate", SR)
+    if rate != SR and len(x):                       # resample to the 16 kHz Whisper expects
+        n = int(len(x) * SR / rate)
+        x = np.interp(np.linspace(0, len(x) - 1, n), np.arange(len(x)), x).astype("float32")
     peak = float(np.max(np.abs(x))) if len(x) else 0.0
     if peak > 0.001:
         x = x / peak * 0.9
@@ -348,10 +398,17 @@ def load_stt(block=False):
         _model["loading"] = True
         try:
             from faster_whisper import WhisperModel
-            _model["m"] = WhisperModel("small", device="cpu", compute_type="int8", download_root=MODEL_DIR,
+            flat = os.path.join(MODEL_DIR, "whisper-small")      # plain-folder copy used by the portable build
+            src = flat if os.path.isfile(os.path.join(flat, "model.bin")) else "small"
+            _model["m"] = WhisperModel(src, device="cpu", compute_type="int8", download_root=MODEL_DIR,
                                        cpu_threads=min(8, os.cpu_count() or 4), local_files_only=True)
         except Exception as e:
-            _model["error"] = repr(e)
+            msg = repr(e)
+            if "Application Control" in msg or getattr(e, "winerror", None) == 4551:
+                msg = ("Windows Smart App Control blocked the speech-recognition engine (ctranslate2.dll, which its "
+                       "makers do not digitally sign). Pronunciation still shows your melody next to the teacher's; "
+                       "only automatic scoring is unavailable on this computer.")
+            _model["error"] = msg
         _model["loading"] = False
     if block:
         work()

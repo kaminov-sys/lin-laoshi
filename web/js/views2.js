@@ -22,7 +22,7 @@ export function conversationView(el, param) {
     const send = () => { const v = inp.value.trim(); if (!v) return; inp.value = ''; onSend(v, api2); };
     inp.addEventListener('keydown', e => { if (e.key === 'Enter') send(); });
     mic.onclick = async () => {
-      if (!recording) { stopAudio(); const r = await api.post('/api/rec/start'); if (!r.ok) return toast('Microphone not available.'); recording = true; mic.classList.add('playing'); mic.textContent = '■'; avatar.set('listening', 0); setTimeout(() => recording && mic.onclick(), 10000); }
+      if (!recording) { stopAudio(); const r = await api.post('/api/rec/start'); if (!r.ok) return toast('🎙️ ' + esc(r.message || 'Microphone not available.'), { ms: 9000 }); recording = true; mic.classList.add('playing'); mic.textContent = '■'; avatar.set('listening', 0); setTimeout(() => recording && mic.onclick(), 10000); }
       else { recording = false; mic.classList.remove('playing'); mic.textContent = '⏳'; const r = await api.post('/api/rec/stop', { expected: '' }); mic.textContent = '🎙️'; if (r.text) { inp.value = r.text; send(); } else toast(r.error === 'silent' ? 'I heard nothing.' : 'Speech recognition is not available.'); }
     };
     const api2 = { add, teacher(zh, py, en, speak = true) { const m = add('t', h('div', { class: 'row', style: { alignItems: 'flex-start' } }, h('div', { class: 'grow' }, h('div', { class: 'hz' }, zh), py ? h('div', { class: 'py', html: L.pronHTML(py) }) : null, en ? h('div', { class: 'en' }, en) : null), playBtn(zh, { cls: 'sm' }))); if (speak) play(zh); avatar.set('happy', 2500); return m; },
